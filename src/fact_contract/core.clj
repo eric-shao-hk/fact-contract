@@ -1,4 +1,4 @@
-(ns eric-shao.fact-contract
+(ns fact-contract.core
   (:gen-class))
 
 (defn greet
