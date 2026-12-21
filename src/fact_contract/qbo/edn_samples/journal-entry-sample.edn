@@ -1,0 +1,97 @@
+;; (qbo/query "select * from JournalEntry maxresults 3")
+;; =>
+{:QueryResponse
+ {:JournalEntry
+  [{:SyncToken "0",
+    :PrivateNote "Opening Balance",
+    :TxnTaxDetail {},
+    :Adjustment false,
+    :Id "8",
+    :TxnDate "2026-11-22",
+    :Line
+    [{:Id "0",
+      :Description "Opening Balance",
+      :Amount 25000.0,
+      :DetailType "JournalEntryLineDetail",
+      :JournalEntryLineDetail
+      {:PostingType "Credit",
+       :AccountRef {:value "44", :name "Notes Payable"}},
+      :CustomExtensions []}
+     {:Id "1",
+      :Description "Opening Balance",
+      :Amount 25000.0,
+      :DetailType "JournalEntryLineDetail",
+      :JournalEntryLineDetail
+      {:PostingType "Debit",
+       :AccountRef {:value "34", :name "Opening Balance Equity"}},
+      :CustomExtensions []}],
+    :MetaData
+    {:CreateTime "2026-11-22T10:04:24-08:00",
+     :LastUpdatedTime "2026-11-22T10:04:24-08:00"},
+    :TotalAmt 0,
+    :sparse false,
+    :CurrencyRef {:value "USD", :name "United States Dollar"},
+    :domain "QBO"}
+   {:SyncToken "0",
+    :PrivateNote "Opening Balance",
+    :TxnTaxDetail {},
+    :Adjustment false,
+    :Id "7",
+    :TxnDate "2026-11-22",
+    :Line
+    [{:Id "0",
+      :Description "Opening Balance",
+      :Amount 4000.0,
+      :DetailType "JournalEntryLineDetail",
+      :JournalEntryLineDetail
+      {:PostingType "Credit", :AccountRef {:value "43", :name "Loan Payable"}},
+      :CustomExtensions []}
+     {:Id "1",
+      :Description "Opening Balance",
+      :Amount 4000.0,
+      :DetailType "JournalEntryLineDetail",
+      :JournalEntryLineDetail
+      {:PostingType "Debit",
+       :AccountRef {:value "34", :name "Opening Balance Equity"}},
+      :CustomExtensions []}],
+    :MetaData
+    {:CreateTime "2026-11-22T10:03:25-08:00",
+     :LastUpdatedTime "2026-11-22T10:03:25-08:00"},
+    :TotalAmt 0,
+    :sparse false,
+    :CurrencyRef {:value "USD", :name "United States Dollar"},
+    :domain "QBO"}
+   {:SyncToken "0",
+    :PrivateNote "Opening Balance",
+    :TxnTaxDetail {},
+    :Adjustment false,
+    :Id "6",
+    :TxnDate "2026-11-09",
+    :Line
+    [{:Id "0",
+      :Description "Opening Balance",
+      :Amount 13495.0,
+      :DetailType "JournalEntryLineDetail",
+      :JournalEntryLineDetail
+      {:PostingType "Debit",
+       :AccountRef {:value "38", :name "Truck:Original Cost"}},
+      :CustomExtensions []}
+     {:Id "1",
+      :Description "Opening Balance",
+      :Amount 13495.0,
+      :DetailType "JournalEntryLineDetail",
+      :JournalEntryLineDetail
+      {:PostingType "Credit",
+       :AccountRef {:value "34", :name "Opening Balance Equity"}},
+      :CustomExtensions []}],
+    :MetaData
+    {:CreateTime "2026-11-21T12:11:06-08:00",
+     :LastUpdatedTime "2026-11-21T12:11:06-08:00"},
+    :TotalAmt 0,
+    :sparse false,
+    :CurrencyRef {:value "USD", :name "United States Dollar"},
+    :domain "QBO"}],
+  :startPosition 1,
+  :maxResults 3,
+  :totalCount 3},
+ :time "2026-12-21T05:14:05.053-08:00"}
