@@ -1,5 +1,7 @@
 {:paths ["src" "resources"]
- :deps {org.clojure/clojure {:mvn/version "1.12.6"}}
+ :deps {org.clojure/clojure {:mvn/version "1.12.6"}
+        hato/hato {:mvn/version "1.0.0"}
+        cheshire/cheshire {:mvn/version "6.2.1"}}
  :aliases
  {:run-m {:main-opts ["-m" "fact-contract.core"]}
   :run-x {:ns-default fact-contract

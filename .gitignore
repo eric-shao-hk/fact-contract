@@ -1,4 +1,10 @@
-.calva/output-window/
+.env
+.env.*
+!.env.example
+*.local.edn
+config.local.edn
+secrets.edn
+.qbo/.calva/output-window/
 .calva/repl.calva-repl
 .classpath
 .clj-kondo/.cache
