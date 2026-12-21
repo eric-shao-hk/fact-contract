@@ -2,45 +2,59 @@
   (:require
    [clojure.spec.alpha :as s]))
 
+;; Attributes
 (s/def ::account-id (s/and string? not-empty))
-
+(s/def ::line-id (s/and string? not-empty))
 (s/def ::classification #{:asset :liability :equity :revenue :expense})
-
-(s/def ::account (s/keys :req-un [::account-id ::classification]))
-
-(s/def ::accounts (s/map-of ::account-id ::account))
-
 (s/def ::posting-type #{:debit :credit})
-
 (s/def ::amount (s/and number? pos?))
 
-(s/def ::line-id (s/and string? not-empty))
+;; Data Shapes
+;; (Passing validation does not guarantee acceptance.)
 
-(s/def ::entry-line (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))
+(s/def ::account
+  (s/keys :req-un [::account-id ::classification]))
 
-(defn- distinct-line-ids? [lines]
-  (= (count lines) (count (set (map :line-id lines)))))
+(defn- consistent-account-ids [accounts]
+  (every? (fn [[id account]] (= id (:account-id account))) accounts))
 
-(defn- at-least-two-lines? [lines]
-  (<= 2 (count lines)) )
+(s/def ::accounts
+  (s/and (s/map-of ::account-id ::account)
+         consistent-account-ids))
 
-(s/def ::entry-lines (s/and (s/coll-of ::entry-line :kind vector?)
-                            at-least-two-lines?
-                            distinct-line-ids?))
+(s/def ::entry-line
+  (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))
 
-(s/def ::entry (s/keys :req-un [::entry-lines]))
+(s/def ::entry-lines
+  (s/coll-of ::entry-line :kind vector?))
 
-;; == implementation level ==
+(s/def ::entry
+  (s/keys :req-un [::entry-lines]))
 
-;; (def all-accounts [])
+;; Domain Rules
+;; (One rule one reject reason.)
 
-(defn- grouping-by-posting-type [entry]
-  {:pre [(s/valid? ::entry entry)]}
-  (let [{:keys [entry-lines]} entry]
-    (group-by :posting-type entry-lines)))
+(defn- at-least-two-lines? [entry-lines]
+  (<= 2 (count entry-lines)) )
+
+(defn- distinct-line-ids? [entry-lines]
+  (= (count entry-lines) (count (set (map :line-id entry-lines)))))
+
+(defn- known-accounts? [accounts entry-lines]
+  (every? #(contains? accounts (:account-id %) entry-lines)))
 
 (defn- sum-amount [entry-lines]
   (apply + (map :amount entry-lines)))
+
+(defn- balanced-lines? [entry-lines]
+  (boolean
+   (let [{:keys [debit credit]} (group-by :posting-type entry-lines)]
+     (and (seq debit)
+          (seq credit)
+          (= (sum-amount debit)
+             (sum-amount credit))))))
+
+;; Boundary (to external Accounting Systems)
 
 (defn- existed-accounts? [accounts entry]
   {:pre [(s/valid? ::accounts accounts)
@@ -49,25 +63,35 @@
    (every? #(contains? accounts (:account-id %))
            (:entry-lines entry))))
 
-(defn- balanced-entry? [entry]
-  {:pre [(s/valid? ::entry entry)]}
-  (boolean
-   (let [{:keys [debit credit]} (grouping-by-posting-type entry)]
-     (and debit credit (= (sum-amount debit) (sum-amount credit))))))
 
 ;; == domain level ==
-(defn make-account [{:keys [account-id classification] :as account}]
-  {:pre [(s/valid? ::account account)]}
-  account)
 
-(defn get-entry-lines [entry]
-  (:entry-lines entry))
+(defn accept-entry [accounts raw-entry]
+  (let [entry-lines (:entry-lines raw-entry)]
+    (cond
+      (not (s/valid? ::entry-lines entry-lines))
+      {:accepted? false :reasons [:invalid-shape]}
 
-(defn valid-entry? [accounts entry]
-  {:pre [(s/valid? ::entry entry)]}
-  (and (existed-accounts? accounts entry)
-       (balanced-entry? entry)))
+      (not (at-least-two-lines? entry-lines))
+      {:accepted? false :reasons [:too-few-lines]}
 
+      (not (distinct-line-ids? entry-lines))
+      {:accepted? false :reasons [:duplicate-line-id]}
+
+      (not (known-accounts? accounts entry-lines))
+      {:accepted? false :reasons [:unknown-account]}
+
+      (not (balanced-lines? entry-lines))
+      {:accepted? false :reasons [:unbalanced]}
+
+      :else
+      {:accepted? true :entry raw-entry})))
+
+(defn valid-entry? [accounts raw-entry]
+  (:accepted? (accept-entry accounts raw-entry)))
+
+
+;; Operations on accepted entries
 (defn account-net [entries account-id]
    (reduce (fn [total line]
             (if (= account-id (:account-id line))
@@ -77,3 +101,7 @@
               total))
           0
           (mapcat :entry-lines entries)))
+
+#_(defn make-account [{:keys [account-id classification] :as account}]
+  {:pre [(s/valid? ::account account)]}
+  account)
