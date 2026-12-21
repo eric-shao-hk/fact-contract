@@ -2,18 +2,33 @@
   (:require
    [clojure.spec.alpha :as s]))
 
+;; ==========
 ;; Attributes
+
+;;;; Account is source system’s vacabulary and detail.
 (s/def ::account-id (s/and string? not-empty))
+(s/def ::account-name (s/and string? not-empty))
+(s/def ::account-type (s/and string? not-empty)) ; raw QBO AccountType like "Income" "Cash"
 (s/def ::line-id (s/and string? not-empty))
-(s/def ::classification #{:asset :liability :equity :revenue :expense})
 (s/def ::posting-type #{:debit :credit})
 (s/def ::amount (s/and number? pos?))
+(s/def ::source-system #{:quickbooks})
+(s/def ::source-tenant (s/and string? not-empty))
+(s/def ::source-record-id (s/and string? not-empty))
+(s/def ::txn-date (s/and string? not-empty))
 
+;;;; Classification is our model's vacabulary. To coarse accounting class.
+;; (s/def ::classification #{:asset :liability :equity :revenue :expense})
+
+;; ===========
 ;; Data Shapes
-;; (Passing validation does not guarantee acceptance.)
+;; (Passing shape validation does not guarantee acceptance.)
+
+(s/def ::source
+  (s/keys :req-un [::source-system ::source-tenant ::source-record-id]))
 
 (s/def ::account
-  (s/keys :req-un [::account-id ::classification]))
+  (s/keys :req-un [::account-id ::account-name ::account-type]))
 
 (defn- consistent-account-ids [accounts]
   (every? (fn [[id account]] (= id (:account-id account))) accounts))
@@ -21,6 +36,12 @@
 (s/def ::accounts
   (s/and (s/map-of ::account-id ::account)
          consistent-account-ids))
+;; {"4010" {:account-id "4010"
+;;          :account-name "Product sales - EU"
+;;          :account-type "Income"}
+;;  "1000" {:account-id "1000"
+;;          :account-name "Cash"
+;;          :account-type "Bank"}}
 
 (s/def ::entry-line
   (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))
@@ -29,7 +50,7 @@
   (s/coll-of ::entry-line :kind vector?))
 
 (s/def ::entry
-  (s/keys :req-un [::entry-lines]))
+  (s/keys :req-un [::source ::txn-date ::entry-lines]))
 
 ;; Domain Rules
 ;; (One rule one reject reason.)
@@ -41,7 +62,7 @@
   (= (count entry-lines) (count (set (map :line-id entry-lines)))))
 
 (defn- known-accounts? [accounts entry-lines]
-  (every? #(contains? accounts (:account-id %) entry-lines)))
+  (every? #(contains? accounts (:account-id %)) entry-lines))
 
 (defn- sum-amount [entry-lines]
   (apply + (map :amount entry-lines)))
@@ -56,20 +77,24 @@
 
 ;; Boundary (to external Accounting Systems)
 
-(defn- existed-accounts? [accounts entry]
-  {:pre [(s/valid? ::accounts accounts)
-         (s/valid? ::entry entry)]}
-  (boolean
-   (every? #(contains? accounts (:account-id %))
-           (:entry-lines entry))))
-
-
-;; == domain level ==
-
-(defn accept-entry [accounts raw-entry]
+;; Just considering importing rejection。It's not about reviewer's exception、evidence gap analysis.
+;; {:source {:source-system :quickbooks
+;;           :source-tenant "sandbox"
+;;           :source-record-id "16536"}
+;;  :txn-date "2025-03-22"
+;;  :entry-lines [{:line-id "1"
+;;                 :account-id "4010"
+;;                 :posting-type :debit
+;;                 :amount 240096.36}
+;;                {:line-id "2"
+;;                 :account-id "1200"
+;;                 :posting-type :credit
+;;                 :amount 240096.36}]}
+(defn accept-entry
+  [raw-entry]
   (let [entry-lines (:entry-lines raw-entry)]
     (cond
-      (not (s/valid? ::entry-lines entry-lines))
+      (not (s/valid? ::entry raw-entry))
       {:accepted? false :reasons [:invalid-shape]}
 
       (not (at-least-two-lines? entry-lines))
@@ -78,17 +103,14 @@
       (not (distinct-line-ids? entry-lines))
       {:accepted? false :reasons [:duplicate-line-id]}
 
-      (not (known-accounts? accounts entry-lines))
-      {:accepted? false :reasons [:unknown-account]}
-
       (not (balanced-lines? entry-lines))
       {:accepted? false :reasons [:unbalanced]}
 
       :else
       {:accepted? true :entry raw-entry})))
 
-(defn valid-entry? [accounts raw-entry]
-  (:accepted? (accept-entry accounts raw-entry)))
+(defn valid-entry? [raw-entry]
+  (:accepted? (accept-entry raw-entry)))
 
 
 ;; Operations on accepted entries
