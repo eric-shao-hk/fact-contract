@@ -17,6 +17,7 @@
    (fn [[amount account-a account-b]]
      {:source {:source-system :quickbooks
                :source-tenant "sandbox"
+               :source-record-type :journal-entry
                :source-record-id "sample-1"}
       :txn-date "2025-03-22"
       :entry-lines [{:line-id "1"

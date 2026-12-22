@@ -13,6 +13,7 @@
 (def raw-entry
   {:source {:source-system :quickbooks
             :source-tenant "sandbox"
+            :source-record-type :journal-entry
             :source-record-id "16536"}
    :txn-date "2025-03-22"
    :entry-lines [{:line-id "1"
@@ -33,6 +34,9 @@
   (testing "invalid shape"
     (is (= {:accepted? false :reasons [:invalid-shape]}
            (sut/accept-entry (dissoc raw-entry :source))))
+    (is (= {:accepted? false :reasons [:invalid-shape]}
+           (sut/accept-entry
+            (update raw-entry :source dissoc :source-record-type))))
     (is (= {:accepted? false :reasons [:invalid-shape]}
            (sut/accept-entry (dissoc raw-entry :txn-date)))))
   (testing "too few lines"

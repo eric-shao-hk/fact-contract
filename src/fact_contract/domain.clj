@@ -14,6 +14,18 @@
 (s/def ::amount (s/and decimal? pos?))
 (s/def ::source-system #{:quickbooks})
 (s/def ::source-tenant (s/and string? not-empty))
+(s/def ::source-record-type
+  #{:invoice
+    :payment
+    :bill
+    :bill-payment
+    :credit-memo
+    :deposit
+    :inventory-adjustment
+    :journal-entry
+    :purchase
+    :refund-receipt
+    :sales-receipt})
 (s/def ::source-record-id (s/and string? not-empty))
 (s/def ::txn-date (s/and string? not-empty))
 
@@ -25,7 +37,10 @@
 ;; (Passing shape validation does not guarantee acceptance.)
 
 (s/def ::source
-  (s/keys :req-un [::source-system ::source-tenant ::source-record-id]))
+  (s/keys :req-un [::source-system
+                   ::source-tenant
+                   ::source-record-type
+                   ::source-record-id]))
 
 (s/def ::account
   (s/keys :req-un [::account-id ::account-name ::account-type]))
@@ -80,6 +95,7 @@
 ;; Just considering importing rejection。It's not about reviewer's exception、evidence gap analysis.
 ;; {:source {:source-system :quickbooks
 ;;           :source-tenant "sandbox"
+;;           :source-record-type :journal-entry
 ;;           :source-record-id "16536"}
 ;;  :txn-date "2025-03-22"
 ;;  :entry-lines [{:line-id "1"

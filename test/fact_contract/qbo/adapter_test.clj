@@ -51,6 +51,7 @@
         entry (adapter/journal-entry->domain raw "sandbox")]
     (is (= {:source-system :quickbooks
             :source-tenant "sandbox"
+            :source-record-type :journal-entry
             :source-record-id (str (:Id raw))}
            (:source entry)))
     (is (= (:TxnDate raw) (:txn-date entry)))

@@ -42,6 +42,7 @@
    (let [{:keys [Id TxnDate Line]} raw-entry]
      {:source {:source-system :quickbooks
                :source-tenant source-tenant
+               :source-record-type :journal-entry
                :source-record-id (str Id)}
       :txn-date TxnDate
       :entry-lines (mapv line->domain Line)})))
