@@ -31,7 +31,7 @@
     {:line-id (str Id)
      :account-id (str value)
      :posting-type (posting-type->domain PostingType)
-     :amount Amount}))
+     :amount (bigdec Amount)}))
 
 (defn journal-entry->domain
   "Map one raw QBO JournalEntry map to our domain entry.

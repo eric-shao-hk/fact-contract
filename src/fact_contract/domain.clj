@@ -11,7 +11,7 @@
 (s/def ::account-type (s/and string? not-empty)) ; raw QBO AccountType like "Income" "Cash"
 (s/def ::line-id (s/and string? not-empty))
 (s/def ::posting-type #{:debit :credit})
-(s/def ::amount (s/and number? pos?))
+(s/def ::amount (s/and decimal? pos?))
 (s/def ::source-system #{:quickbooks})
 (s/def ::source-tenant (s/and string? not-empty))
 (s/def ::source-record-id (s/and string? not-empty))
@@ -56,7 +56,7 @@
 ;; (One rule one reject reason.)
 
 (defn- at-least-two-lines? [entry-lines]
-  (<= 2 (count entry-lines)) )
+  (<= 2 (count entry-lines)))
 
 (defn- distinct-line-ids? [entry-lines]
   (= (count entry-lines) (count (set (map :line-id entry-lines)))))
@@ -65,7 +65,7 @@
   (every? #(contains? accounts (:account-id %)) entry-lines))
 
 (defn- sum-amount [entry-lines]
-  (apply + (map :amount entry-lines)))
+  (reduce + 0M (map :amount entry-lines)))
 
 (defn- balanced-lines? [entry-lines]
   (boolean
@@ -112,18 +112,20 @@
 (defn acceptable-entry? [raw-entry]
   (:accepted? (accept-entry raw-entry)))
 
-
 ;; Operations on accepted entries
-(defn account-net [entries account-id]
-   (reduce (fn [total line]
+(defn account-net
+  "account-net only valid for entries that passed accept-entry."
+  [entries account-id]
+  {:pre [(every? acceptable-entry? entries)]}
+  (reduce (fn [total line]
             (if (= account-id (:account-id line))
               (+ total (if (= :debit (:posting-type line))
                          (:amount line)
                          (- (:amount line))))
               total))
-          0
+          0M
           (mapcat :entry-lines entries)))
 
 #_(defn make-account [{:keys [account-id classification] :as account}]
-  {:pre [(s/valid? ::account account)]}
-  account)
+    {:pre [(s/valid? ::account account)]}
+    account)

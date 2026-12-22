@@ -18,11 +18,11 @@
    :entry-lines [{:line-id "1"
                   :account-id "4010"
                   :posting-type :debit
-                  :amount 240096.36}
+                  :amount 240096.36M}
                  {:line-id "2"
                   :account-id "1200"
                   :posting-type :credit
-                  :amount 240096.36}]})
+                  :amount 240096.36M}]})
 
 (deftest accepts-balanced-entry
   (is (= {:accepted? true :entry raw-entry}
@@ -48,4 +48,4 @@
   (testing "unbalanced"
     (is (= {:accepted? false :reasons [:unbalanced]}
            (sut/accept-entry
-            (assoc-in raw-entry [:entry-lines 0 :amount] 1))))))
+            (assoc-in raw-entry [:entry-lines 0 :amount] 1M))))))

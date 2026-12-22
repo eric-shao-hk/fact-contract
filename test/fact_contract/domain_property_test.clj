@@ -10,7 +10,7 @@
   (gen/elements ["4010" "1200" "5000" "9999"]))
 
 (def gen-amount
-  (gen/choose 1 1000000))
+  (gen/fmap bigdec (gen/choose 1 1000000)))
 
 (def gen-entry
   (gen/fmap
