@@ -27,7 +27,7 @@
 (deftest accepts-balanced-entry
   (is (= {:accepted? true :entry raw-entry}
          (sut/accept-entry raw-entry)))
-  (is (true? (sut/valid-entry? raw-entry))))
+  (is (true? (sut/acceptable-entry? raw-entry))))
 
 (deftest rejects-import-reasons
   (testing "invalid shape"

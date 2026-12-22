@@ -109,7 +109,7 @@
       :else
       {:accepted? true :entry raw-entry})))
 
-(defn valid-entry? [raw-entry]
+(defn acceptable-entry? [raw-entry]
   (:accepted? (accept-entry raw-entry)))
 
 
