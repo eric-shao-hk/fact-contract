@@ -1,0 +1,73 @@
+(ns fact-contract.qbo.adapter-test
+  (:require
+   [clojure.edn :as edn]
+   [clojure.java.io :as io]
+   [clojure.spec.alpha :as s]
+   [clojure.test :refer [deftest is testing] :as t]
+   [fact-contract.qbo.adapter :as adapter]
+   [fact-contract.domain :as domain]))
+
+(defn read-resource-edn [path]
+  (let [resource (io/resource path)]
+    (when-not resource
+      (throw (ex-info "EDN resource not found" {:path path})))
+    (with-open [rdr (io/reader resource)]
+      (edn/read-string (slurp rdr)))))
+
+(def accounts-sample (read-resource-edn "qbo/accounts-sample.edn"))
+(def journal-entries-sample (read-resource-edn "qbo/journal-entries-sample.edn"))
+
+(def raw-accounts
+  (get-in accounts-sample [:QueryResponse :Account]))
+
+(def raw-journal-entries
+  (get-in journal-entries-sample [:QueryResponse :JournalEntry]))
+
+(deftest samples-load
+  (is (seq raw-accounts))
+  (is (seq raw-journal-entries)))
+
+(deftest account->domain
+  (let [raw (first raw-accounts)
+        account (adapter/account->domain raw)]
+    (is (= (str (:Id raw)) (:account-id account)))
+    (is (= (:Name raw) (:account-name account)))
+    (is (= (:AccountType raw) (:account-type account)))))
+
+(deftest accounts->domain-indexed-by-account-id
+  (let [accounts (adapter/accounts->domain raw-accounts)]
+    (is (map? accounts))
+    (is (every? (fn [[id account]]
+                  (= id (:account-id account)))
+                accounts))
+    (is (contains? accounts (str (:Id (first raw-accounts)))))))
+
+(deftest accounts->domain-is-valid-domain-accounts
+  (is (s/valid? :fact-contract.domain/accounts
+                (adapter/accounts->domain raw-accounts))))
+
+(deftest journal-entry->domain
+  (let [raw (first raw-journal-entries)
+        entry (adapter/journal-entry->domain raw "sandbox")]
+    (is (= {:source-system :quickbooks
+            :source-tenant "sandbox"
+            :source-record-id (str (:Id raw))}
+           (:source entry)))
+    (is (= (:TxnDate raw) (:txn-date entry)))
+    (is (= (count (:Line raw))
+           (count (:entry-lines entry))))
+    (is (every? #(contains? #{:debit :credit} (:posting-type %))
+                (:entry-lines entry)))))
+
+(deftest qbo-sample-passes-import-gate
+  (let [raw (first raw-journal-entries)
+        entry (adapter/journal-entry->domain raw "sandbox")
+        result (domain/accept-entry entry)]
+    (is (= true (:accepted? result)))
+    (is (= entry (:entry result)))))
+
+(deftest all-sample-journal-entries-pass-import-gate
+  (doseq [raw raw-journal-entries]
+    (let [entry (adapter/journal-entry->domain raw "sandbox")
+          result (domain/accept-entry entry)]
+      (is (= true (:accepted? result))))))
