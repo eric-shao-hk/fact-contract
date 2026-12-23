@@ -1,12 +1,16 @@
-(ns fact-contract.qbo.adapter)
+(ns fact-contract.qbo.adapter
+  (:require
+   [clojure.string :as string]))
 
 (defn account->domain
   "Map one raw QBO Account map to a source ledger account."
   [raw-account]
-  (let [{:keys [Id Name AccountType]} raw-account]
-    {:account-id (str Id)
-     :account-name Name
-     :account-type AccountType}))
+  (let [{:keys [Id Name AccountType AcctNum]} raw-account]
+    (cond-> {:account-id (str Id)
+             :account-name Name
+             :account-type AccountType}
+      (and AcctNum (not (string/blank? (str AcctNum))))
+      (assoc :account-number (str AcctNum)))))
 
 (defn accounts->domain
   "Map a sequence of raw QBO Accounts to a map keyed by :account-id."

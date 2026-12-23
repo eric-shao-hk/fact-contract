@@ -32,7 +32,28 @@
         account (adapter/account->domain raw)]
     (is (= (str (:Id raw)) (:account-id account)))
     (is (= (:Name raw) (:account-name account)))
-    (is (= (:AccountType raw) (:account-type account)))))
+    (is (= (:AccountType raw) (:account-type account)))
+    (is (not (contains? account :account-number)))))
+
+(deftest account->domain-with-account-number
+  (let [raw {:Id "43"
+             :Name "Loan Payable"
+             :AccountType "Liability"
+             :AcctNum "2300"}
+        account (adapter/account->domain raw)]
+    (is (= {:account-id "43"
+            :account-name "Loan Payable"
+            :account-type "Liability"
+            :account-number "2300"}
+           account))))
+
+(deftest account->domain-ignores-blank-account-number
+  (let [raw {:Id "43"
+             :Name "Loan Payable"
+             :AccountType "Liability"
+             :AcctNum "  "}
+        account (adapter/account->domain raw)]
+    (is (not (contains? account :account-number)))))
 
 (deftest accounts->domain-indexed-by-account-id
   (let [accounts (adapter/accounts->domain raw-accounts)]

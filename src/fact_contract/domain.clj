@@ -8,6 +8,7 @@
 ;;;; Account is source system’s vacabulary and detail.
 (s/def ::account-id (s/and string? not-empty))
 (s/def ::account-name (s/and string? not-empty))
+(s/def ::account-number (s/and string? not-empty))
 (s/def ::account-type (s/and string? not-empty)) ; raw QBO AccountType like "Income" "Cash"
 (s/def ::line-id (s/and string? not-empty))
 (s/def ::posting-type #{:debit :credit})
@@ -43,7 +44,8 @@
                    ::source-record-id]))
 
 (s/def ::account
-  (s/keys :req-un [::account-id ::account-name ::account-type]))
+  (s/keys :req-un [::account-id ::account-name ::account-type]
+          :opt-un [::account-number]))
 
 (defn- consistent-account-ids [accounts]
   (every? (fn [[id account]] (= id (:account-id account))) accounts))
