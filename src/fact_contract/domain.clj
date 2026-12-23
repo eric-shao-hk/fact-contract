@@ -9,29 +9,23 @@
 (s/def ::account-id (s/and string? not-empty))
 (s/def ::account-name (s/and string? not-empty))
 (s/def ::account-number (s/and string? not-empty))
-(s/def ::account-type (s/and string? not-empty)) ; raw QBO AccountType like "Income" "Cash"
+(s/def ::account-type (s/and string? not-empty)) ; raw source account type (e.g. QBO AccountType)
 (s/def ::line-id (s/and string? not-empty))
 (s/def ::posting-type #{:debit :credit})
 (s/def ::amount (s/and decimal? pos?))
-(s/def ::source-system #{:quickbooks})
+(s/def ::source-system keyword?)
 (s/def ::source-tenant (s/and string? not-empty))
-(s/def ::source-record-type
-  #{:invoice
-    :payment
-    :bill
-    :bill-payment
-    :credit-memo
-    :deposit
-    :inventory-adjustment
-    :journal-entry
-    :purchase
-    :refund-receipt
-    :sales-receipt})
+(s/def ::source-record-type keyword?)
 (s/def ::source-record-id (s/and string? not-empty))
 (s/def ::txn-date (s/and string? not-empty))
 
-;;;; Classification is our model's vacabulary. To coarse accounting class.
-;; (s/def ::classification #{:asset :liability :equity :revenue :expense})
+;;;; Classification / FSLI / Account-to-FSLI mapping vocabulary
+(s/def ::classification #{:asset :liability :equity :revenue :expense})
+(s/def ::fsli (s/and string? not-empty))
+(s/def ::normal-balance #{:debit :credit})
+(s/def ::presentation-sign #{:positive :negative})
+(s/def ::reviewed-by (s/and string? not-empty))
+(s/def ::rule-version (s/and string? not-empty))
 
 ;; ===========
 ;; Data Shapes
@@ -47,18 +41,52 @@
   (s/keys :req-un [::account-id ::account-name ::account-type]
           :opt-un [::account-number]))
 
-(defn- consistent-account-ids [accounts]
-  (every? (fn [[id account]] (= id (:account-id account))) accounts))
+(s/def ::source-account-key
+  (s/tuple ::source-system ::source-tenant ::account-id))
+
+(defn- consistent-account-keys? [accounts]
+  (every? (fn [[[_ _ account-id] account]]
+            (= account-id (:account-id account)))
+          accounts))
 
 (s/def ::accounts
-  (s/and (s/map-of ::account-id ::account)
-         consistent-account-ids))
-;; {"4010" {:account-id "4010"
-;;          :account-name "Product sales - EU"
-;;          :account-type "Income"}
-;;  "1000" {:account-id "1000"
-;;          :account-name "Cash"
-;;          :account-type "Bank"}}
+  (s/and (s/map-of ::source-account-key ::account)
+         consistent-account-keys?))
+
+(defn- consistent-fsli-keys? [fslis]
+  (every? (fn [[fsli definition]]
+            (= fsli (:fsli definition)))
+          fslis))
+
+(s/def ::fsli-definition
+  (s/keys :req-un [::fsli
+                   ::classification
+                   ::normal-balance
+                   ::presentation-sign]))
+
+(s/def ::fsli-definitions
+  (s/and (s/map-of ::fsli ::fsli-definition)
+         consistent-fsli-keys?))
+
+(s/def ::account-to-fsli
+  (s/map-of ::source-account-key ::fsli))
+
+(s/def ::mapping-review
+  (s/keys :req-un [::source-account-key
+                   ::fsli
+                   ::reviewed-by
+                   ::rule-version]))
+
+(s/def ::mapping-reviews
+  (s/coll-of ::mapping-review :kind vector?))
+;; {[:quickbooks "sandbox" "4010"]
+;;  {:account-id "4010"
+;;   :account-name "Product sales - EU"
+;;   :account-type "Income"}
+;;  [:quickbooks "sandbox" "1000"]
+;;  {:account-id "1000"
+;;   :account-name "Cash"
+;;   :account-type "Bank"}}
 
 (s/def ::entry-line
   (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))

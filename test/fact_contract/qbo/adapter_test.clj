@@ -55,17 +55,28 @@
         account (adapter/account->domain raw)]
     (is (not (contains? account :account-number)))))
 
-(deftest accounts->domain-indexed-by-account-id
-  (let [accounts (adapter/accounts->domain raw-accounts)]
+(deftest accounts->domain-indexed-by-source-account-key
+  (let [accounts (adapter/accounts->domain raw-accounts "sandbox")
+        first-id (str (:Id (first raw-accounts)))]
     (is (map? accounts))
-    (is (every? (fn [[id account]]
-                  (= id (:account-id account)))
+    (is (every? (fn [[[_ tenant account-id] account]]
+                  (and (= "sandbox" tenant)
+                       (= account-id (:account-id account))))
                 accounts))
-    (is (contains? accounts (str (:Id (first raw-accounts)))))))
+    (is (contains? accounts [:quickbooks "sandbox" first-id]))))
+
+(deftest accounts->domain-keeps-tenants-apart
+  (let [raw (first raw-accounts)
+        account-id (str (:Id raw))
+        tenant-a (adapter/accounts->domain [raw] "tenant-a")
+        tenant-b (adapter/accounts->domain [raw] "tenant-b")]
+    (is (contains? tenant-a [:quickbooks "tenant-a" account-id]))
+    (is (contains? tenant-b [:quickbooks "tenant-b" account-id]))
+    (is (not (contains? tenant-a [:quickbooks "tenant-b" account-id])))))
 
 (deftest accounts->domain-is-valid-domain-accounts
   (is (s/valid? :fact-contract.domain/accounts
-                (adapter/accounts->domain raw-accounts))))
+                (adapter/accounts->domain raw-accounts "sandbox"))))
 
 (deftest journal-entry->domain
   (let [raw (first raw-journal-entries)

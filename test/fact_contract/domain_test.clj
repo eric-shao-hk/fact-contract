@@ -1,5 +1,6 @@
 (ns fact-contract.domain-test
-  (:require [fact-contract.domain :as sut]
+  (:require [clojure.spec.alpha :as s]
+            [fact-contract.domain :as sut]
             [clojure.test :refer [deftest is testing] :as t]))
 
 ;; (def accounts
@@ -53,3 +54,60 @@
     (is (= {:accepted? false :reasons [:unbalanced]}
            (sut/accept-entry
             (assoc-in raw-entry [:entry-lines 0 :amount] 1M))))))
+
+(deftest fsli-definitions-shape
+  (let [definitions {"Revenue" {:fsli "Revenue"
+                                :classification :revenue
+                                :normal-balance :credit
+                                :presentation-sign :positive}
+                     "Cost of sales" {:fsli "Cost of sales"
+                                      :classification :expense
+                                      :normal-balance :debit
+                                      :presentation-sign :negative}}]
+    (is (s/valid? :fact-contract.domain/fsli-definitions definitions))
+    (is (not (s/valid? :fact-contract.domain/fsli-definitions
+                       {"Revenue" (assoc (get definitions "Revenue")
+                                         :fsli "Cost of sales")})))
+    (is (not (s/valid? :fact-contract.domain/fsli-definition
+                       (dissoc (get definitions "Revenue")
+                               :classification))))))
+
+(deftest accounts-shape
+  (let [key [:quickbooks "sandbox" "43"]
+        account {:account-id "43"
+                 :account-name "Loan Payable"
+                 :account-type "Liability"}]
+    (is (s/valid? :fact-contract.domain/accounts {key account}))
+    (is (not (s/valid? :fact-contract.domain/accounts
+                       {[:quickbooks "sandbox" "99"] account})))
+    (is (not (s/valid? :fact-contract.domain/accounts
+                       {[:quickbooks "sandbox"] account})))))
+
+(deftest source-system-is-open
+  (is (s/valid? :fact-contract.domain/source
+                {:source-system :xero
+                 :source-tenant "org-123"
+                 :source-record-type :some-record
+                 :source-record-id "abc"})))
+
+(deftest account-to-fsli-shape
+  (let [key [:quickbooks "sandbox" "4010"]]
+    (is (s/valid? :fact-contract.domain/source-account-key key))
+    (is (s/valid? :fact-contract.domain/account-to-fsli
+                  {key "Revenue"}))
+    (is (not (s/valid? :fact-contract.domain/source-account-key
+                       [:quickbooks "sandbox"])))
+    (is (not (s/valid? :fact-contract.domain/account-to-fsli
+                       {key ""})))))
+
+(deftest mapping-review-shape
+  (let [review {:source-account-key [:quickbooks "sandbox" "4010"]
+                :fsli "Revenue"
+                :reviewed-by "eric"
+                :rule-version "mapping-v1"}]
+    (is (s/valid? :fact-contract.domain/mapping-review review))
+    (is (s/valid? :fact-contract.domain/mapping-reviews [review]))
+    (is (not (s/valid? :fact-contract.domain/mapping-review
+                       (dissoc review :reviewed-by))))
+    (is (not (s/valid? :fact-contract.domain/mapping-review
+                       (assoc review :fsli ""))))))
