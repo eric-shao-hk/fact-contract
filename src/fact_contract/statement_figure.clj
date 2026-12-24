@@ -95,10 +95,11 @@
         entries)))
 
 (defn- exception-result
-  [statement-figure exceptions]
+  [statement-figure claims exceptions]
   {:status :exception
    :statement-figure statement-figure
    :statement-figure-key (domain/statement-figure-key statement-figure)
+   :claims claims
    :account-compositions []
    :entries-total nil
    :checks {}
@@ -165,9 +166,11 @@
     :entries                       domain entries (manual + automatic)
     :expected-account-population   optional expected FSLI account population
     :reported-account-balances     optional seller-provided account balances
+    :claims                        optional map of claim metadata by subject
 
-  Returns account compositions, entries-total, checks, exceptions and
-  accounting record refs. No account grouping inference happens here.
+  Returns account compositions, entries-total, checks, exceptions,
+  accounting record refs and the supplied claims map. No account grouping
+  inference happens here; claims are echoed, not inferred or auto-filled.
 
   Status:
     :composed   no failed or unknown checks
@@ -177,58 +180,71 @@
   First-slice assumption: :value, reported balances and account-net all use
   the same debit-positive sign convention."
   [{:keys [statement-figure ledger-account-keys accounts entries
-           expected-account-population reported-account-balances]}]
+           expected-account-population reported-account-balances claims]}]
   (let [account-keys (set ledger-account-keys)
         invalid (invalid-entries entries)
         expected (when (some? expected-account-population)
-                   (set expected-account-population))]
+                   (set expected-account-population))
+        claims (or claims {})]
     (cond
       (not (s/valid? ::domain/statement-figure statement-figure))
-      (exception-result statement-figure [{:type :invalid-statement-figure}])
+      (exception-result statement-figure claims [{:type :invalid-statement-figure}])
 
-      (empty? account-keys)
-      (exception-result statement-figure [{:type :no-ledger-account-keys}])
-
-      (seq invalid)
-      (exception-result statement-figure invalid)
+      (not (s/valid? ::domain/claims claims))
+      (exception-result statement-figure claims [{:type :invalid-claims}])
 
       :else
-      (let [missing (remove #(contains? accounts %) account-keys)]
-        (if (seq missing)
-          (exception-result
-           statement-figure
-           (mapv (fn [k]
-                   {:type :missing-account
-                    :ledger-account-key k})
-                 (sort-by pr-str missing)))
-          (let [ordered-keys (sort-by pr-str account-keys)
-                scoped (vec (entries-in-scope entries
-                                              (:accounting-system statement-figure)
-                                              (:accounting-tenant statement-figure)
-                                              (:as-of statement-figure)))
-                compositions (mapv (fn [k]
-                                     (compose-account accounts scoped k))
-                                   ordered-keys)
-                entries-total (reduce + 0M (map :entries-balance compositions))
-                tie-out (tie-out-check statement-figure entries-total)
-                footing (footing-check statement-figure account-keys
-                                       reported-account-balances)
-                completeness (completeness-check account-keys expected)
-                checks {:tie-out tie-out
-                        :footing footing
-                        :completeness completeness}
-                exceptions (check-failures checks)
-                status (cond
-                         (seq exceptions) :exception
-                         (some #(= :unknown (:status %)) (vals checks)) :unknown
-                         :else :composed)]
-            {:status status
-             :statement-figure statement-figure
-             :statement-figure-key (domain/statement-figure-key statement-figure)
-             :account-compositions compositions
-             :entries-total entries-total
-             :checks checks
-             :exceptions exceptions
-             :accounting-record-refs
-             (vec (distinct (map :accounting-record
-                                 (mapcat :postings compositions))))}))))))
+      (let [figure-key (domain/statement-figure-key statement-figure)
+            scope-mismatches (vec (for [[subject claim]
+                                      (sort-by (comp str key) claims)
+                                      :when (not= figure-key (:claim-scope claim))]
+                                  {:type :invalid-claim-scope
+                                   :subject subject
+                                   :expected figure-key
+                                   :actual (:claim-scope claim)}))]
+        (if (seq scope-mismatches)
+          (exception-result statement-figure claims scope-mismatches)
+          (if (empty? account-keys)
+            (exception-result statement-figure claims [{:type :no-ledger-account-keys}])
+            (if (seq invalid)
+              (exception-result statement-figure claims invalid)
+              (let [missing (remove #(contains? accounts %) account-keys)]
+                (if (seq missing)
+                  (exception-result
+                   statement-figure claims
+                   (mapv (fn [k]
+                           {:type :missing-account
+                            :ledger-account-key k})
+                         (sort-by pr-str missing)))
+                  (let [ordered-keys (sort-by pr-str account-keys)
+                        scoped (vec (entries-in-scope entries
+                                                      (:accounting-system statement-figure)
+                                                      (:accounting-tenant statement-figure)
+                                                      (:as-of statement-figure)))
+                        compositions (mapv (fn [k]
+                                             (compose-account accounts scoped k))
+                                           ordered-keys)
+                        entries-total (reduce + 0M (map :entries-balance compositions))
+                        tie-out (tie-out-check statement-figure entries-total)
+                        footing (footing-check statement-figure account-keys
+                                               reported-account-balances)
+                        completeness (completeness-check account-keys expected)
+                        checks {:tie-out tie-out
+                                :footing footing
+                                :completeness completeness}
+                        exceptions (check-failures checks)
+                        status (cond
+                                 (seq exceptions) :exception
+                                 (some #(= :unknown (:status %)) (vals checks)) :unknown
+                                 :else :composed)]
+                    {:status status
+                     :statement-figure statement-figure
+                     :statement-figure-key figure-key
+                     :claims claims
+                     :account-compositions compositions
+                     :entries-total entries-total
+                     :checks checks
+                     :exceptions exceptions
+                     :accounting-record-refs
+                     (vec (distinct (map :accounting-record
+                                         (mapcat :postings compositions))))}))))))))))

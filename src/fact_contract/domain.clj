@@ -29,6 +29,8 @@
 
 ;;;; Claim vocabulary
 (s/def ::claim-owner #{:management :fact-contract-system :advisor})
+(s/def ::claim-source keyword?)
+(s/def ::claim-version (s/and string? not-empty))
 
 ;;;; Statement figure vocabulary (first slice: closing balance only)
 (defn- iso-date? [s]
@@ -106,6 +108,24 @@
   "Identity of a statement figure, excluding its reported value."
   [figure]
   (mapv figure [:accounting-system :accounting-tenant :statement-type :fsli :as-of]))
+
+;; Claim metadata records who made a claim, in which scope, from which
+;; source/version. The asserted content itself stays in the subject value.
+(s/def ::claim-scope ::statement-figure-key)
+(s/def ::claim-metadata
+  (s/keys :req-un [::claim-owner
+                   ::claim-scope
+                   ::claim-source
+                   ::claim-version]))
+
+(s/def ::claim-subject
+  #{:statement-figure
+    :expected-account-population
+    :reported-account-balances
+    :ledger-account-keys})
+
+(s/def ::claims
+  (s/map-of ::claim-subject ::claim-metadata))
 
 (s/def ::entry-line
   (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))

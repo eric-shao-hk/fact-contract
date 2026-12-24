@@ -2,6 +2,7 @@
   (:require
    [clojure.spec.alpha :as s]
    [clojure.test :refer [deftest is]]
+   [fact-contract.domain :as domain]
    [fact-contract.statement-figure :as sf]))
 
 (def ar-key [:quickbooks "sandbox" "84"])
@@ -25,6 +26,29 @@
 
 (def expected-population #{ar-key})
 (def reported-balances {ar-key 800M})
+
+(def claims
+  (let [scope (domain/statement-figure-key statement-figure)]
+    {:statement-figure
+     {:claim-owner :management
+      :claim-scope scope
+      :claim-source :seller-report
+      :claim-version "2025-12-31"}
+     :expected-account-population
+     {:claim-owner :management
+      :claim-scope scope
+      :claim-source :tb-mapping
+      :claim-version "tb-2025-12-31"}
+     :reported-account-balances
+     {:claim-owner :management
+      :claim-scope scope
+      :claim-source :trial-balance
+      :claim-version "tb-2025-12-31"}
+     :ledger-account-keys
+     {:claim-owner :fact-contract-system
+      :claim-scope scope
+      :claim-source :qbo-inference
+      :claim-version "rule-v1"}}))
 
 (defn- entry [id record-type txn-date debit-account credit-account amount]
   {:accounting-record {:accounting-system :quickbooks
@@ -82,6 +106,7 @@
     (is (= :pass (get-in checks [:footing :status])))
     (is (= 800M (get-in checks [:footing :reported-total])))
     (is (= :pass (get-in checks [:completeness :status])))
+    (is (= {} (:claims result)))
     (is (empty? exceptions))
     (is (s/valid? ::sf/account-composition composition))
     (is (every? #(s/valid? ::sf/posting %) postings))
@@ -220,3 +245,72 @@
           :entries entries})]
     (is (= :exception status))
     (is (= [{:type :no-ledger-account-keys}] exceptions))))
+
+(deftest claims-metadata-is-echoed
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries
+          :expected-account-population expected-population
+          :reported-account-balances reported-balances
+          :claims claims})]
+    (is (= :composed (:status result)))
+    (is (= claims (:claims result)))))
+
+(deftest invalid-claims-is-exception
+  (let [bad-claims (assoc-in claims [:statement-figure :claim-owner] :system)
+        result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries
+          :expected-account-population expected-population
+          :reported-account-balances reported-balances
+          :claims bad-claims})]
+    (is (= :exception (:status result)))
+    (is (= [{:type :invalid-claims}] (:exceptions result)))
+    (is (= bad-claims (:claims result)))))
+
+(deftest unknown-claim-subject-is-invalid-claims
+  (let [bad-claims (assoc claims :unknown-subject (:statement-figure claims))
+        result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries
+          :expected-account-population expected-population
+          :reported-account-balances reported-balances
+          :claims bad-claims})]
+    (is (= :exception (:status result)))
+    (is (= [{:type :invalid-claims}] (:exceptions result)))
+    (is (= bad-claims (:claims result)))))
+
+(deftest claim-scope-mismatch-is-exception
+  (let [figure-key (domain/statement-figure-key statement-figure)
+        wrong-scope [:quickbooks "other-tenant" :balance-sheet
+                     "Trade receivables" "2024-12-31"]
+        bad-claims (-> claims
+                       (assoc-in [:statement-figure :claim-scope] wrong-scope)
+                       (assoc-in [:expected-account-population :claim-scope]
+                                 wrong-scope))
+        result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries
+          :expected-account-population expected-population
+          :reported-account-balances reported-balances
+          :claims bad-claims})]
+    (is (= :exception (:status result)))
+    (is (= {:type :invalid-claim-scope
+            :subject :expected-account-population
+            :expected figure-key
+            :actual wrong-scope}
+           (first (:exceptions result))))
+    (is (= 2 (count (:exceptions result))))
+    (is (= bad-claims (:claims result)))))

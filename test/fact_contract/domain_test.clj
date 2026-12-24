@@ -95,6 +95,27 @@
     (is (s/valid? :fact-contract.domain/claim-owner owner)))
   (is (not (s/valid? :fact-contract.domain/claim-owner :system))))
 
+(deftest claim-metadata-shape
+  (let [scope [:quickbooks "sandbox" :balance-sheet "Trade receivables" "2025-12-31"]
+        claim {:claim-owner :management
+               :claim-scope scope
+               :claim-source :tb-mapping
+               :claim-version "2025-12-31"}]
+    (is (s/valid? :fact-contract.domain/claim-metadata claim))
+    (is (s/valid? :fact-contract.domain/claims {:expected-account-population claim}))
+    (is (not (s/valid? :fact-contract.domain/claim-metadata
+                       (assoc claim :claim-owner :system))))
+    (is (not (s/valid? :fact-contract.domain/claim-metadata
+                       (dissoc claim :claim-source))))
+    (is (not (s/valid? :fact-contract.domain/claim-metadata
+                       (assoc claim :claim-scope [:quickbooks "sandbox"]))))
+    (is (not (s/valid? :fact-contract.domain/claim-metadata
+                       (assoc claim :claim-version ""))))
+    (is (not (s/valid? :fact-contract.domain/claims
+                       {:unknown-subject claim})))
+    (is (not (s/valid? :fact-contract.domain/claim-subject
+                       :unknown-subject)))))
+
 (deftest statement-figure-shape
   (let [figure {:accounting-system :quickbooks
                 :accounting-tenant "sandbox"
