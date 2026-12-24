@@ -90,24 +90,25 @@
                  :source-record-type :some-record
                  :source-record-id "abc"})))
 
-(deftest account-to-fsli-shape
-  (let [key [:quickbooks "sandbox" "4010"]]
-    (is (s/valid? :fact-contract.domain/source-account-key key))
-    (is (s/valid? :fact-contract.domain/account-to-fsli
-                  {key "Revenue"}))
-    (is (not (s/valid? :fact-contract.domain/source-account-key
-                       [:quickbooks "sandbox"])))
-    (is (not (s/valid? :fact-contract.domain/account-to-fsli
-                       {key ""})))))
+(deftest statement-figure-shape
+  (let [figure {:source-system :quickbooks
+                :source-tenant "sandbox"
+                :statement-type :balance-sheet
+                :fsli "Trade receivables"
+                :as-of "2025-12-31"
+                :value 3310000M}]
+    (is (s/valid? :fact-contract.domain/statement-figure figure))
+    (is (= [:quickbooks "sandbox" :balance-sheet "Trade receivables" "2025-12-31"]
+           (sut/statement-figure-key figure)))
+    (is (s/valid? :fact-contract.domain/statement-figure-key
+                  (sut/statement-figure-key figure)))
+    (is (not (s/valid? :fact-contract.domain/statement-figure
+                       (assoc figure :statement-type :profit-and-loss))))
+    (is (not (s/valid? :fact-contract.domain/statement-figure
+                       (assoc figure :as-of "2025-02-30"))))
+    (is (not (s/valid? :fact-contract.domain/statement-figure
+                       (dissoc figure :value))))
+    (is (not (s/valid? :fact-contract.domain/statement-figure
+                       (assoc figure :fsli ""))))))
 
-(deftest mapping-review-shape
-  (let [review {:source-account-key [:quickbooks "sandbox" "4010"]
-                :fsli "Revenue"
-                :reviewed-by "eric"
-                :rule-version "mapping-v1"}]
-    (is (s/valid? :fact-contract.domain/mapping-review review))
-    (is (s/valid? :fact-contract.domain/mapping-reviews [review]))
-    (is (not (s/valid? :fact-contract.domain/mapping-review
-                       (dissoc review :reviewed-by))))
-    (is (not (s/valid? :fact-contract.domain/mapping-review
-                       (assoc review :fsli ""))))))
+

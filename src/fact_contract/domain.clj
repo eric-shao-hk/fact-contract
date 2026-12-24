@@ -19,13 +19,27 @@
 (s/def ::source-record-id (s/and string? not-empty))
 (s/def ::txn-date (s/and string? not-empty))
 
-;;;; Classification / FSLI / Account-to-FSLI mapping vocabulary
+;;;; Classification / FSLI vocabulary
 (s/def ::classification #{:asset :liability :equity :revenue :expense})
 (s/def ::fsli (s/and string? not-empty))
 (s/def ::normal-balance #{:debit :credit})
 (s/def ::presentation-sign #{:positive :negative})
 (s/def ::reviewed-by (s/and string? not-empty))
 (s/def ::rule-version (s/and string? not-empty))
+
+;;;; Statement figure vocabulary (first slice: closing balance only)
+(defn- iso-date? [s]
+  (boolean
+   (and (string? s)
+        (try
+          (java.time.LocalDate/parse s)
+          true
+          (catch java.time.format.DateTimeParseException _
+            false)))))
+
+(s/def ::statement-type #{:balance-sheet})
+(s/def ::as-of iso-date?)
+(s/def ::value decimal?)
 
 ;; ===========
 ;; Data Shapes
@@ -68,25 +82,27 @@
   (s/and (s/map-of ::fsli ::fsli-definition)
          consistent-fsli-keys?))
 
-(s/def ::account-to-fsli
-  (s/map-of ::source-account-key ::fsli))
-
-(s/def ::mapping-review
-  (s/keys :req-un [::source-account-key
+;; A reported figure in the seller's financial statement.
+;; First slice supports balance-sheet closing balances; P&L period is later.
+(s/def ::statement-figure
+  (s/keys :req-un [::source-system
+                   ::source-tenant
+                   ::statement-type
                    ::fsli
-                   ::reviewed-by
-                   ::rule-version]))
+                   ::as-of
+                   ::value]))
 
-(s/def ::mapping-reviews
-  (s/coll-of ::mapping-review :kind vector?))
-;; {[:quickbooks "sandbox" "4010"]
-;;  {:account-id "4010"
-;;   :account-name "Product sales - EU"
-;;   :account-type "Income"}
-;;  [:quickbooks "sandbox" "1000"]
-;;  {:account-id "1000"
-;;   :account-name "Cash"
-;;   :account-type "Bank"}}
+(s/def ::statement-figure-key
+  (s/tuple ::source-system
+           ::source-tenant
+           ::statement-type
+           ::fsli
+           ::as-of))
+
+(defn statement-figure-key
+  "Identity of a statement figure, excluding its reported value."
+  [figure]
+  (mapv figure [:source-system :source-tenant :statement-type :fsli :as-of]))
 
 (s/def ::entry-line
   (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))
