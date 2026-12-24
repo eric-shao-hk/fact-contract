@@ -5,18 +5,18 @@
 ;; ==========
 ;; Attributes
 
-;;;; Account is source system’s vacabulary and detail.
+;;;; Account is accounting system’s vocabulary and detail.
 (s/def ::account-id (s/and string? not-empty))
 (s/def ::account-name (s/and string? not-empty))
 (s/def ::account-number (s/and string? not-empty))
-(s/def ::account-type (s/and string? not-empty)) ; raw source account type (e.g. QBO AccountType)
+(s/def ::account-type (s/and string? not-empty)) ; raw accounting-system account type (e.g. QBO AccountType)
 (s/def ::line-id (s/and string? not-empty))
 (s/def ::posting-type #{:debit :credit})
 (s/def ::amount (s/and decimal? pos?))
-(s/def ::source-system keyword?)
-(s/def ::source-tenant (s/and string? not-empty))
-(s/def ::source-record-type keyword?)
-(s/def ::source-record-id (s/and string? not-empty))
+(s/def ::accounting-system keyword?)
+(s/def ::accounting-tenant (s/and string? not-empty))
+(s/def ::accounting-record-type keyword?)
+(s/def ::accounting-record-id (s/and string? not-empty))
 (s/def ::txn-date (s/and string? not-empty))
 
 ;;;; Classification / FSLI vocabulary
@@ -26,6 +26,9 @@
 (s/def ::presentation-sign #{:positive :negative})
 (s/def ::reviewed-by (s/and string? not-empty))
 (s/def ::rule-version (s/and string? not-empty))
+
+;;;; Claim vocabulary
+(s/def ::claim-owner #{:management :fact-contract-system :advisor})
 
 ;;;; Statement figure vocabulary (first slice: closing balance only)
 (defn- iso-date? [s]
@@ -45,18 +48,18 @@
 ;; Data Shapes
 ;; (Passing shape validation does not guarantee acceptance.)
 
-(s/def ::source
-  (s/keys :req-un [::source-system
-                   ::source-tenant
-                   ::source-record-type
-                   ::source-record-id]))
+(s/def ::accounting-record
+  (s/keys :req-un [::accounting-system
+                   ::accounting-tenant
+                   ::accounting-record-type
+                   ::accounting-record-id]))
 
 (s/def ::account
   (s/keys :req-un [::account-id ::account-name ::account-type]
           :opt-un [::account-number]))
 
-(s/def ::source-account-key
-  (s/tuple ::source-system ::source-tenant ::account-id))
+(s/def ::ledger-account-key
+  (s/tuple ::accounting-system ::accounting-tenant ::account-id))
 
 (defn- consistent-account-keys? [accounts]
   (every? (fn [[[_ _ account-id] account]]
@@ -64,7 +67,7 @@
           accounts))
 
 (s/def ::accounts
-  (s/and (s/map-of ::source-account-key ::account)
+  (s/and (s/map-of ::ledger-account-key ::account)
          consistent-account-keys?))
 
 (defn- consistent-fsli-keys? [fslis]
@@ -85,16 +88,16 @@
 ;; A reported figure in the seller's financial statement.
 ;; First slice supports balance-sheet closing balances; P&L period is later.
 (s/def ::statement-figure
-  (s/keys :req-un [::source-system
-                   ::source-tenant
+  (s/keys :req-un [::accounting-system
+                   ::accounting-tenant
                    ::statement-type
                    ::fsli
                    ::as-of
                    ::value]))
 
 (s/def ::statement-figure-key
-  (s/tuple ::source-system
-           ::source-tenant
+  (s/tuple ::accounting-system
+           ::accounting-tenant
            ::statement-type
            ::fsli
            ::as-of))
@@ -102,7 +105,7 @@
 (defn statement-figure-key
   "Identity of a statement figure, excluding its reported value."
   [figure]
-  (mapv figure [:source-system :source-tenant :statement-type :fsli :as-of]))
+  (mapv figure [:accounting-system :accounting-tenant :statement-type :fsli :as-of]))
 
 (s/def ::entry-line
   (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))
@@ -111,7 +114,7 @@
   (s/coll-of ::entry-line :kind vector?))
 
 (s/def ::entry
-  (s/keys :req-un [::source ::txn-date ::entry-lines]))
+  (s/keys :req-un [::accounting-record ::txn-date ::entry-lines]))
 
 ;; Domain Rules
 ;; (One rule one reject reason.)
@@ -139,10 +142,10 @@
 ;; Boundary (to external Accounting Systems)
 
 ;; Just considering importing rejection。It's not about reviewer's exception、evidence gap analysis.
-;; {:source {:source-system :quickbooks
-;;           :source-tenant "sandbox"
-;;           :source-record-type :journal-entry
-;;           :source-record-id "16536"}
+;; {:accounting-record {:accounting-system :quickbooks
+;;           :accounting-tenant "sandbox"
+;;           :accounting-record-type :journal-entry
+;;           :accounting-record-id "16536"}
 ;;  :txn-date "2025-03-22"
 ;;  :entry-lines [{:line-id "1"
 ;;                 :account-id "4010"

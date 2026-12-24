@@ -12,10 +12,10 @@
 ;;            :account-type "Bank"}})
 
 (def raw-entry
-  {:source {:source-system :quickbooks
-            :source-tenant "sandbox"
-            :source-record-type :journal-entry
-            :source-record-id "16536"}
+  {:accounting-record {:accounting-system :quickbooks
+            :accounting-tenant "sandbox"
+            :accounting-record-type :journal-entry
+            :accounting-record-id "16536"}
    :txn-date "2025-03-22"
    :entry-lines [{:line-id "1"
                   :account-id "4010"
@@ -34,10 +34,10 @@
 (deftest rejects-import-reasons
   (testing "invalid shape"
     (is (= {:accepted? false :reasons [:invalid-shape]}
-           (sut/accept-entry (dissoc raw-entry :source))))
+           (sut/accept-entry (dissoc raw-entry :accounting-record))))
     (is (= {:accepted? false :reasons [:invalid-shape]}
            (sut/accept-entry
-            (update raw-entry :source dissoc :source-record-type))))
+            (update raw-entry :accounting-record dissoc :accounting-record-type))))
     (is (= {:accepted? false :reasons [:invalid-shape]}
            (sut/accept-entry (dissoc raw-entry :txn-date)))))
   (testing "too few lines"
@@ -83,16 +83,21 @@
     (is (not (s/valid? :fact-contract.domain/accounts
                        {[:quickbooks "sandbox"] account})))))
 
-(deftest source-system-is-open
-  (is (s/valid? :fact-contract.domain/source
-                {:source-system :xero
-                 :source-tenant "org-123"
-                 :source-record-type :some-record
-                 :source-record-id "abc"})))
+(deftest accounting-system-is-open
+  (is (s/valid? :fact-contract.domain/accounting-record
+                {:accounting-system :xero
+                 :accounting-tenant "org-123"
+                 :accounting-record-type :some-record
+                 :accounting-record-id "abc"})))
+
+(deftest claim-owner-vocabulary
+  (doseq [owner [:management :fact-contract-system :advisor]]
+    (is (s/valid? :fact-contract.domain/claim-owner owner)))
+  (is (not (s/valid? :fact-contract.domain/claim-owner :system))))
 
 (deftest statement-figure-shape
-  (let [figure {:source-system :quickbooks
-                :source-tenant "sandbox"
+  (let [figure {:accounting-system :quickbooks
+                :accounting-tenant "sandbox"
                 :statement-type :balance-sheet
                 :fsli "Trade receivables"
                 :as-of "2025-12-31"

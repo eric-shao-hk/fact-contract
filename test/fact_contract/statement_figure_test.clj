@@ -16,8 +16,8 @@
               :account-type "Accounts Receivable"}})
 
 (def statement-figure
-  {:source-system :quickbooks
-   :source-tenant "sandbox"
+  {:accounting-system :quickbooks
+   :accounting-tenant "sandbox"
    :statement-type :balance-sheet
    :fsli "Trade receivables"
    :as-of "2025-12-31"
@@ -27,10 +27,10 @@
 (def reported-balances {ar-key 800M})
 
 (defn- entry [id record-type txn-date debit-account credit-account amount]
-  {:source {:source-system :quickbooks
-            :source-tenant "sandbox"
-            :source-record-type record-type
-            :source-record-id id}
+  {:accounting-record {:accounting-system :quickbooks
+            :accounting-tenant "sandbox"
+            :accounting-record-type record-type
+            :accounting-record-id id}
    :txn-date txn-date
    :entry-lines [{:line-id "1"
                   :account-id debit-account
@@ -54,14 +54,14 @@
   ([figure entries expected reported]
    (sf/compose-statement-figure
     (cond-> {:statement-figure figure
-             :source-account-keys #{ar-key}
+             :ledger-account-keys #{ar-key}
              :accounts accounts
              :entries entries}
       (some? expected) (assoc :expected-account-population expected)
       (some? reported) (assoc :reported-account-balances reported)))))
 
 (deftest compose-happy-path
-  (let [{:keys [status entries-total account-compositions checks source-refs
+  (let [{:keys [status entries-total account-compositions checks accounting-record-refs
                 exceptions]
          :as result} (compose)
         composition (first account-compositions)
@@ -71,12 +71,12 @@
            (:statement-figure-key result)))
     (is (= 800M entries-total))
     (is (= 1 (count account-compositions)))
-    (is (= ar-key (:source-account-key composition)))
+    (is (= ar-key (:ledger-account-key composition)))
     (is (= 800M (:entries-balance composition)))
     (is (= 3 (count postings)))
     (is (= #{:journal-entry :invoice :payment}
-           (set (map (comp :source-record-type :source) postings))))
-    (is (= 3 (count source-refs)))
+           (set (map (comp :accounting-record-type :accounting-record) postings))))
+    (is (= 3 (count accounting-record-refs)))
     (is (= :pass (get-in checks [:tie-out :status])))
     (is (= 800M (get-in checks [:tie-out :entries-total])))
     (is (= :pass (get-in checks [:footing :status])))
@@ -90,14 +90,14 @@
 (deftest as-of-excludes-later-entries
   (let [result (compose)
         postings (mapcat :postings (:account-compositions result))]
-    (is (not-any? #(= "a1" (get-in % [:source :source-record-id])) postings))))
+    (is (not-any? #(= "a1" (get-in % [:accounting-record :accounting-record-id])) postings))))
 
 (deftest other-tenant-entries-are-excluded
   (let [other-tenant-entry
-        {:source {:source-system :quickbooks
-                  :source-tenant "other"
-                  :source-record-type :invoice
-                  :source-record-id "x1"}
+        {:accounting-record {:accounting-system :quickbooks
+                  :accounting-tenant "other"
+                  :accounting-record-type :invoice
+                  :accounting-record-id "x1"}
          :txn-date "2025-12-20"
          :entry-lines [{:line-id "1"
                         :account-id "84"
@@ -112,7 +112,7 @@
     (is (= :composed (:status result)))
     (is (= 800M (:entries-total result)))
     (is (= 3 (count postings)))
-    (is (not-any? #(= "x1" (-> % :source :source-record-id)) postings))))
+    (is (not-any? #(= "x1" (-> % :accounting-record :accounting-record-id)) postings))))
 
 (deftest tie-out-mismatch-is-exception
   (let [{:keys [status checks exceptions]}
@@ -147,7 +147,7 @@
   (let [result
         (sf/compose-statement-figure
          {:statement-figure statement-figure
-          :source-account-keys #{ar-key other-key}
+          :ledger-account-keys #{ar-key other-key}
           :accounts accounts
           :entries entries
           :expected-account-population #{ar-key}
@@ -197,11 +197,11 @@
         {:keys [status exceptions]}
         (sf/compose-statement-figure
          {:statement-figure statement-figure
-          :source-account-keys #{ar-key missing-key}
+          :ledger-account-keys #{ar-key missing-key}
           :accounts accounts
           :entries entries})]
     (is (= :exception status))
-    (is (= [{:type :missing-account :source-account-key missing-key}]
+    (is (= [{:type :missing-account :ledger-account-key missing-key}]
            exceptions))))
 
 (deftest invalid-entry-is-exception
@@ -215,8 +215,8 @@
   (let [{:keys [status exceptions]}
         (sf/compose-statement-figure
          {:statement-figure statement-figure
-          :source-account-keys #{}
+          :ledger-account-keys #{}
           :accounts accounts
           :entries entries})]
     (is (= :exception status))
-    (is (= [{:type :no-source-account-keys}] exceptions))))
+    (is (= [{:type :no-ledger-account-keys}] exceptions))))

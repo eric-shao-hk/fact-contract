@@ -18,10 +18,10 @@
 (def gen-entry
   (gen/fmap
    (fn [[amount idx]]
-     {:source {:source-system :quickbooks
-               :source-tenant "sandbox"
-               :source-record-type :invoice
-               :source-record-id (str "e-" idx)}
+     {:accounting-record {:accounting-system :quickbooks
+               :accounting-tenant "sandbox"
+               :accounting-record-type :invoice
+               :accounting-record-id (str "e-" idx)}
       :txn-date "2025-12-15"
       :entry-lines [{:line-id "1"
                      :account-id "84"
@@ -40,8 +40,8 @@
           (map (comp :amount first :entry-lines) entries)))
 
 (defn- figure-for [total]
-  {:source-system :quickbooks
-   :source-tenant "sandbox"
+  {:accounting-system :quickbooks
+   :accounting-tenant "sandbox"
    :statement-type :balance-sheet
    :fsli "Trade receivables"
    :as-of "2025-12-31"
@@ -50,17 +50,17 @@
 (defn- compose [figure entries total]
   (sf/compose-statement-figure
    {:statement-figure figure
-    :source-account-keys #{ar-key}
+    :ledger-account-keys #{ar-key}
     :accounts accounts
     :entries entries
     :expected-account-population #{ar-key}
     :reported-account-balances {ar-key total}}))
 
 (defn- extra-entry [tenant amount]
-  {:source {:source-system :quickbooks
-            :source-tenant tenant
-            :source-record-type :invoice
-            :source-record-id "extra-1"}
+  {:accounting-record {:accounting-system :quickbooks
+            :accounting-tenant tenant
+            :accounting-record-type :invoice
+            :accounting-record-id "extra-1"}
    :txn-date "2025-12-20"
    :entry-lines [{:line-id "1"
                   :account-id "84"
@@ -82,8 +82,8 @@
            (= (:checks a) (:checks b))
            (= (map :entries-balance (:account-compositions a))
               (map :entries-balance (:account-compositions b)))
-           (= (set (:source-refs a))
-              (set (:source-refs b)))))))
+           (= (set (:accounting-record-refs a))
+              (set (:accounting-record-refs b)))))))
 
 (defspec entries-after-as-of-do-not-change-result 50
   (prop/for-all [entries gen-entries
@@ -97,8 +97,8 @@
       (and (= :composed (:status a) (:status b))
            (= total (:entries-total a) (:entries-total b))
            (= (:checks a) (:checks b))
-           (= (set (:source-refs a))
-              (set (:source-refs b)))))))
+           (= (set (:accounting-record-refs a))
+              (set (:accounting-record-refs b)))))))
 
 (defspec other-tenant-entries-do-not-change-result 50
   (prop/for-all [entries gen-entries
@@ -110,5 +110,5 @@
       (and (= :composed (:status a) (:status b))
            (= total (:entries-total a) (:entries-total b))
            (= (:checks a) (:checks b))
-           (= (set (:source-refs a))
-              (set (:source-refs b)))))))
+           (= (set (:accounting-record-refs a))
+              (set (:accounting-record-refs b)))))))

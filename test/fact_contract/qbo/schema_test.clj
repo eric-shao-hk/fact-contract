@@ -5,27 +5,27 @@
    [fact-contract.qbo.report :as report]
    [fact-contract.qbo.schema :as qbo-schema]))
 
-(deftest qbo-source-system
-  (is (= :quickbooks qbo-schema/source-system)))
+(deftest qbo-accounting-system
+  (is (= :quickbooks qbo-schema/accounting-system)))
 
-(deftest qbo-source-shape
-  (is (s/valid? :fact-contract.qbo.schema/source
-                {:source-system :quickbooks
-                 :source-tenant "sandbox"
-                 :source-record-type :journal-entry
-                 :source-record-id "7"}))
-  (is (not (s/valid? :fact-contract.qbo.schema/source
-                     {:source-system :xero
-                      :source-tenant "org-123"
-                      :source-record-type :invoice
-                      :source-record-id "7"})))
-  (is (not (s/valid? :fact-contract.qbo.schema/source
-                     {:source-system :quickbooks
-                      :source-tenant "sandbox"
-                      :source-record-type :not-a-qbo-type
-                      :source-record-id "7"}))))
+(deftest qbo-accounting-record-shape
+  (is (s/valid? :fact-contract.qbo.schema/accounting-record
+                {:accounting-system :quickbooks
+                 :accounting-tenant "sandbox"
+                 :accounting-record-type :journal-entry
+                 :accounting-record-id "7"}))
+  (is (not (s/valid? :fact-contract.qbo.schema/accounting-record
+                     {:accounting-system :xero
+                      :accounting-tenant "org-123"
+                      :accounting-record-type :invoice
+                      :accounting-record-id "7"})))
+  (is (not (s/valid? :fact-contract.qbo.schema/accounting-record
+                     {:accounting-system :quickbooks
+                      :accounting-tenant "sandbox"
+                      :accounting-record-type :not-a-qbo-type
+                      :accounting-record-id "7"}))))
 
-(deftest report-source-record-types-are-qbo-types
+(deftest report-accounting-record-types-are-qbo-types
   (doseq [t ["Bill"
               "Bill Payment (Check)"
               "Bill Payment (Credit Card)"
@@ -42,7 +42,7 @@
               "Refund"
               "Sales Receipt"]]
     (testing t
-      (is (s/valid? :fact-contract.qbo.schema/source-record-type
-                    (:source-record-type
-                     (report/source-query-for-gl-row
+      (is (s/valid? :fact-contract.qbo.schema/accounting-record-type
+                    (:accounting-record-type
+                     (report/accounting-record-query-for-gl-row
                       {:transaction-type t})))))))

@@ -15,10 +15,10 @@
 (def gen-entry
   (gen/fmap
    (fn [[amount account-a account-b]]
-     {:source {:source-system :quickbooks
-               :source-tenant "sandbox"
-               :source-record-type :journal-entry
-               :source-record-id "sample-1"}
+     {:accounting-record {:accounting-system :quickbooks
+               :accounting-tenant "sandbox"
+               :accounting-record-type :journal-entry
+               :accounting-record-id "sample-1"}
       :txn-date "2025-03-22"
       :entry-lines [{:line-id "1"
                      :account-id account-a
@@ -59,7 +59,7 @@
       (= {:accepted? false :reasons [:unbalanced]}
          (domain/accept-entry unbalanced)))))
 
-(defspec missing-source-is-rejected 100
+(defspec missing-accounting-record-is-rejected 100
   (prop/for-all [entry gen-entry]
     (= {:accepted? false :reasons [:invalid-shape]}
-       (domain/accept-entry (dissoc entry :source)))))
+       (domain/accept-entry (dissoc entry :accounting-record)))))

@@ -4,7 +4,7 @@
    [fact-contract.qbo.schema :as qbo-schema]))
 
 (defn account->domain
-  "Map one raw QBO Account map to a source ledger account."
+  "Map one raw QBO Account map to a ledger account."
   [raw-account]
   (let [{:keys [Id Name AccountType AcctNum]} raw-account]
     (cond-> {:account-id (str Id)
@@ -14,14 +14,14 @@
       (assoc :account-number (str AcctNum)))))
 
 (defn accounts->domain
-  "Map a sequence of raw QBO Accounts to a map keyed by source-account-key."
+  "Map a sequence of raw QBO Accounts to a map keyed by ledger-account-key."
   ([raw-accounts]
    (accounts->domain raw-accounts "sandbox"))
-  ([raw-accounts source-tenant]
+  ([raw-accounts accounting-tenant]
    (->> raw-accounts
         (map (fn [raw]
                (let [{:keys [account-id] :as account} (account->domain raw)]
-                 [[qbo-schema/source-system source-tenant account-id]
+                 [[qbo-schema/accounting-system accounting-tenant account-id]
                   account])))
         (into {}))))
 
@@ -43,14 +43,14 @@
 
 (defn journal-entry->domain
   "Map one raw QBO JournalEntry map to our domain entry.
-   source-tenant defaults to \"sandbox\" for sample data."
+   accounting-tenant defaults to \"sandbox\" for sample data."
   ([raw-entry]
    (journal-entry->domain raw-entry "sandbox"))
-  ([raw-entry source-tenant]
+  ([raw-entry accounting-tenant]
    (let [{:keys [Id TxnDate Line]} raw-entry]
-     {:source {:source-system qbo-schema/source-system
-               :source-tenant source-tenant
-               :source-record-type :journal-entry
-               :source-record-id (str Id)}
+     {:accounting-record {:accounting-system qbo-schema/accounting-system
+                          :accounting-tenant accounting-tenant
+                          :accounting-record-type :journal-entry
+                          :accounting-record-id (str Id)}
       :txn-date TxnDate
       :entry-lines (mapv line->domain Line)})))

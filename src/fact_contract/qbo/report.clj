@@ -1,5 +1,5 @@
 (ns fact-contract.qbo.report
-  "QuickBooks Online Reports API helpers and GeneralLedger source lookup."
+  "QuickBooks Online Reports API helpers and GeneralLedger accounting-record lookup."
   (:require
    [fact-contract.qbo.config :as config]
    [fact-contract.qbo.session :as session]
@@ -48,7 +48,7 @@
    "Refund" "RefundReceipt"
    "Sales Receipt" "SalesReceipt"})
 
-(def ^:private query-entity->source-record-type
+(def ^:private query-entity->accounting-record-type
   {"Bill" :bill
    "BillPayment" :bill-payment
    "CreditMemo" :credit-memo
@@ -61,12 +61,12 @@
    "RefundReceipt" :refund-receipt
    "SalesReceipt" :sales-receipt})
 
-(defn source-query-for-gl-row
+(defn accounting-record-query-for-gl-row
   "For a GeneralLedger posting row from a non-manual QBO transaction
-   (Invoice, Payment, Bill, ...), return the QBO entity name and our source
-   record type needed to fetch its source record.
+   (Invoice, Payment, Bill, ...), return the QBO entity name and our
+   accounting record type needed to fetch its accounting record.
    Returns nil when the transaction type is unmapped."
   [{:keys [transaction-type]}]
   (when-let [query-entity (get gl-transaction-type->query-entity transaction-type)]
     {:query-entity query-entity
-     :source-record-type (get query-entity->source-record-type query-entity)}))
+     :accounting-record-type (get query-entity->accounting-record-type query-entity)}))

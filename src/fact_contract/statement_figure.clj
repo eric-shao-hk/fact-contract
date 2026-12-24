@@ -2,7 +2,7 @@
   "Core composition and checks for a seller statement figure.
 
   This namespace composes an explicitly supplied account grouping with
-  accepted source entries and evaluates three checks:
+  accepted accounting entries and evaluates three checks:
 
     tie-out      entries-total vs statement-figure value
     footing      sum of reported-account-balances vs statement-figure value
@@ -20,17 +20,17 @@
 ;; Input and result shapes
 
 (s/def ::account-keys
-  (s/coll-of ::domain/source-account-key :kind set?))
+  (s/coll-of ::domain/ledger-account-key :kind set?))
 
 (s/def ::expected-account-population ::account-keys)
 
 (s/def ::reported-account-balances
-  (s/map-of ::domain/source-account-key decimal?))
+  (s/map-of ::domain/ledger-account-key decimal?))
 
-(s/def ::source ::domain/source)
+(s/def ::accounting-record ::domain/accounting-record)
 
 (s/def ::posting
-  (s/keys :req-un [::source
+  (s/keys :req-un [::accounting-record
                    ::domain/txn-date
                    ::domain/line-id
                    ::domain/posting-type
@@ -42,7 +42,7 @@
 (s/def ::entries-balance decimal?)
 
 (s/def ::account-composition
-  (s/keys :req-un [::domain/source-account-key
+  (s/keys :req-un [::domain/ledger-account-key
                    ::domain/account
                    ::entries-balance
                    ::postings]))
@@ -54,11 +54,11 @@
   (not (pos? (compare date as-of))))
 
 (defn- entries-in-scope
-  "Accepted entries for the figure's source and as-of date."
-  [entries source-system source-tenant as-of]
+  "Accepted entries for the figure's accounting system and as-of date."
+  [entries accounting-system accounting-tenant as-of]
   (filter (fn [entry]
-            (and (= source-system (get-in entry [:source :source-system]))
-                 (= source-tenant (get-in entry [:source :source-tenant]))
+            (and (= accounting-system (get-in entry [:accounting-record :accounting-system]))
+                 (= accounting-tenant (get-in entry [:accounting-record :accounting-tenant]))
                  (on-or-before? (:txn-date entry) as-of)))
           entries))
 
@@ -69,17 +69,17 @@
   (vec (for [entry scoped-entries
              line (:entry-lines entry)
              :when (= account-id (:account-id line))]
-         {:source (:source entry)
+         {:accounting-record (:accounting-record entry)
           :txn-date (:txn-date entry)
           :line-id (:line-id line)
           :posting-type (:posting-type line)
           :amount (:amount line)})))
 
 (defn- compose-account
-  [accounts scoped-entries source-account-key]
-  (let [[_ _ account-id] source-account-key]
-    {:source-account-key source-account-key
-     :account (get accounts source-account-key)
+  [accounts scoped-entries ledger-account-key]
+  (let [[_ _ account-id] ledger-account-key]
+    {:ledger-account-key ledger-account-key
+     :account (get accounts ledger-account-key)
      :entries-balance (domain/account-net scoped-entries account-id)
      :postings (postings-for-account scoped-entries account-id)}))
 
@@ -103,7 +103,7 @@
    :entries-total nil
    :checks {}
    :exceptions exceptions
-   :source-refs []})
+   :accounting-record-refs []})
 
 ;; ==========
 ;; Checks
@@ -160,14 +160,14 @@
 
   Input:
     :statement-figure              balance-sheet figure (see domain spec)
-    :source-account-keys           explicit account grouping (set/seq)
-    :accounts                      source accounts keyed by source-account-key
+    :ledger-account-keys           explicit account grouping (set/seq)
+    :accounts                      ledger accounts keyed by ledger-account-key
     :entries                       domain entries (manual + automatic)
     :expected-account-population   optional expected FSLI account population
     :reported-account-balances     optional seller-provided account balances
 
-  Returns account compositions, entries-total, checks, exceptions and source
-  refs. No account grouping inference happens here.
+  Returns account compositions, entries-total, checks, exceptions and
+  accounting record refs. No account grouping inference happens here.
 
   Status:
     :composed   no failed or unknown checks
@@ -176,9 +176,9 @@
 
   First-slice assumption: :value, reported balances and account-net all use
   the same debit-positive sign convention."
-  [{:keys [statement-figure source-account-keys accounts entries
+  [{:keys [statement-figure ledger-account-keys accounts entries
            expected-account-population reported-account-balances]}]
-  (let [account-keys (set source-account-keys)
+  (let [account-keys (set ledger-account-keys)
         invalid (invalid-entries entries)
         expected (when (some? expected-account-population)
                    (set expected-account-population))]
@@ -187,7 +187,7 @@
       (exception-result statement-figure [{:type :invalid-statement-figure}])
 
       (empty? account-keys)
-      (exception-result statement-figure [{:type :no-source-account-keys}])
+      (exception-result statement-figure [{:type :no-ledger-account-keys}])
 
       (seq invalid)
       (exception-result statement-figure invalid)
@@ -199,12 +199,12 @@
            statement-figure
            (mapv (fn [k]
                    {:type :missing-account
-                    :source-account-key k})
+                    :ledger-account-key k})
                  (sort-by pr-str missing)))
           (let [ordered-keys (sort-by pr-str account-keys)
                 scoped (vec (entries-in-scope entries
-                                              (:source-system statement-figure)
-                                              (:source-tenant statement-figure)
+                                              (:accounting-system statement-figure)
+                                              (:accounting-tenant statement-figure)
                                               (:as-of statement-figure)))
                 compositions (mapv (fn [k]
                                      (compose-account accounts scoped k))
@@ -229,5 +229,6 @@
              :entries-total entries-total
              :checks checks
              :exceptions exceptions
-             :source-refs (vec (distinct (map :source
-                                              (mapcat :postings compositions))))}))))))
+             :accounting-record-refs
+             (vec (distinct (map :accounting-record
+                                 (mapcat :postings compositions))))}))))))

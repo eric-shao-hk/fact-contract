@@ -55,7 +55,7 @@
         account (adapter/account->domain raw)]
     (is (not (contains? account :account-number)))))
 
-(deftest accounts->domain-indexed-by-source-account-key
+(deftest accounts->domain-indexed-by-ledger-account-key
   (let [accounts (adapter/accounts->domain raw-accounts "sandbox")
         first-id (str (:Id (first raw-accounts)))]
     (is (map? accounts))
@@ -81,11 +81,11 @@
 (deftest journal-entry->domain
   (let [raw (first raw-journal-entries)
         entry (adapter/journal-entry->domain raw "sandbox")]
-    (is (= {:source-system :quickbooks
-            :source-tenant "sandbox"
-            :source-record-type :journal-entry
-            :source-record-id (str (:Id raw))}
-           (:source entry)))
+    (is (= {:accounting-system :quickbooks
+            :accounting-tenant "sandbox"
+            :accounting-record-type :journal-entry
+            :accounting-record-id (str (:Id raw))}
+           (:accounting-record entry)))
     (is (= (:TxnDate raw) (:txn-date entry)))
     (is (= (count (:Line raw))
            (count (:entry-lines entry))))
