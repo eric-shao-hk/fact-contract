@@ -5,11 +5,15 @@
    [fact-contract.statement-figure :as sf]))
 
 (def ar-key [:quickbooks "sandbox" "84"])
+(def other-key [:quickbooks "sandbox" "85"])
 
 (def accounts
   {ar-key {:account-id "84"
            :account-name "Accounts Receivable (A/R)"
-           :account-type "Accounts Receivable"}})
+           :account-type "Accounts Receivable"}
+   other-key {:account-id "85"
+              :account-name "Accounts Receivable - Other"
+              :account-type "Accounts Receivable"}})
 
 (def statement-figure
   {:source-system :quickbooks
@@ -18,6 +22,9 @@
    :fsli "Trade receivables"
    :as-of "2025-12-31"
    :value 800M})
+
+(def expected-population #{ar-key})
+(def reported-balances {ar-key 800M})
 
 (defn- entry [id record-type txn-date debit-account credit-account amount]
   {:source {:source-system :quickbooks
@@ -41,17 +48,20 @@
    (entry "a1" :invoice "2026-01-02" "84" "4010" 50M)])
 
 (defn- compose
-  ([] (compose statement-figure entries))
-  ([figure] (compose figure entries))
-  ([figure entries]
+  ([] (compose statement-figure entries expected-population reported-balances))
+  ([figure] (compose figure entries expected-population reported-balances))
+  ([figure entries] (compose figure entries expected-population reported-balances))
+  ([figure entries expected reported]
    (sf/compose-statement-figure
-    {:statement-figure figure
-     :source-account-keys #{ar-key}
-     :accounts accounts
-     :entries entries})))
+    (cond-> {:statement-figure figure
+             :source-account-keys #{ar-key}
+             :accounts accounts
+             :entries entries}
+      (some? expected) (assoc :expected-account-population expected)
+      (some? reported) (assoc :reported-account-balances reported)))))
 
 (deftest compose-happy-path
-  (let [{:keys [status computed-total account-compositions checks source-refs
+  (let [{:keys [status entries-total account-compositions checks source-refs
                 exceptions]
          :as result} (compose)
         composition (first account-compositions)
@@ -59,17 +69,19 @@
     (is (= :composed status))
     (is (= [:quickbooks "sandbox" :balance-sheet "Trade receivables" "2025-12-31"]
            (:statement-figure-key result)))
-    (is (= 800M computed-total))
+    (is (= 800M entries-total))
     (is (= 1 (count account-compositions)))
     (is (= ar-key (:source-account-key composition)))
-    (is (= 800M (:balance composition)))
+    (is (= 800M (:entries-balance composition)))
     (is (= 3 (count postings)))
     (is (= #{:journal-entry :invoice :payment}
            (set (map (comp :source-record-type :source) postings))))
     (is (= 3 (count source-refs)))
     (is (= :pass (get-in checks [:tie-out :status])))
-    (is (= 800M (get-in checks [:tie-out :statement-value])))
-    (is (= 800M (get-in checks [:tie-out :computed-total])))
+    (is (= 800M (get-in checks [:tie-out :entries-total])))
+    (is (= :pass (get-in checks [:footing :status])))
+    (is (= 800M (get-in checks [:footing :reported-total])))
+    (is (= :pass (get-in checks [:completeness :status])))
     (is (empty? exceptions))
     (is (s/valid? ::sf/account-composition composition))
     (is (every? #(s/valid? ::sf/posting %) postings))
@@ -98,16 +110,87 @@
         result (compose statement-figure (conj entries other-tenant-entry))
         postings (mapcat :postings (:account-compositions result))]
     (is (= :composed (:status result)))
-    (is (= 800M (:computed-total result)))
+    (is (= 800M (:entries-total result)))
     (is (= 3 (count postings)))
     (is (not-any? #(= "x1" (-> % :source :source-record-id)) postings))))
 
 (deftest tie-out-mismatch-is-exception
   (let [{:keys [status checks exceptions]}
-        (compose (assoc statement-figure :value 801M))]
+        (compose (assoc statement-figure :value 801M)
+                 entries expected-population {ar-key 801M})]
     (is (= :exception status))
     (is (= :fail (get-in checks [:tie-out :status])))
+    (is (= :pass (get-in checks [:footing :status])))
+    (is (= :pass (get-in checks [:completeness :status])))
     (is (= [{:type :check-failed :check :tie-out}] exceptions))))
+
+(deftest footing-mismatch-is-exception
+  (let [{:keys [status checks exceptions]}
+        (compose statement-figure entries expected-population {ar-key 850M})]
+    (is (= :exception status))
+    (is (= :pass (get-in checks [:tie-out :status])))
+    (is (= :fail (get-in checks [:footing :status])))
+    (is (= :pass (get-in checks [:completeness :status])))
+    (is (= [{:type :check-failed :check :footing}] exceptions))))
+
+(deftest completeness-missing-account-is-exception
+  (let [{:keys [status checks exceptions]}
+        (compose statement-figure entries #{ar-key other-key} reported-balances)]
+    (is (= :exception status))
+    (is (= :pass (get-in checks [:tie-out :status])))
+    (is (= :pass (get-in checks [:footing :status])))
+    (is (= :fail (get-in checks [:completeness :status])))
+    (is (= [other-key] (get-in checks [:completeness :missing-account-keys])))
+    (is (= [{:type :check-failed :check :completeness}] exceptions))))
+
+(deftest completeness-extra-account-is-exception
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :source-account-keys #{ar-key other-key}
+          :accounts accounts
+          :entries entries
+          :expected-account-population #{ar-key}
+          :reported-account-balances {ar-key 800M other-key 0M}})
+        checks (:checks result)]
+    (is (= :exception (:status result)))
+    (is (= :pass (get-in checks [:tie-out :status])))
+    (is (= :pass (get-in checks [:footing :status])))
+    (is (= :fail (get-in checks [:completeness :status])))
+    (is (= [other-key] (get-in checks [:completeness :extra-account-keys])))
+    (is (= [{:type :check-failed :check :completeness}]
+           (:exceptions result)))))
+
+(deftest missing-expected-population-is-unknown
+  (let [{:keys [status checks exceptions]}
+        (compose statement-figure entries nil reported-balances)]
+    (is (= :unknown status))
+    (is (= :pass (get-in checks [:tie-out :status])))
+    (is (= :pass (get-in checks [:footing :status])))
+    (is (= :unknown (get-in checks [:completeness :status])))
+    (is (= :expected-account-population-not-provided
+           (get-in checks [:completeness :reason])))
+    (is (empty? exceptions))))
+
+(deftest missing-reported-balances-is-unknown
+  (let [{:keys [status checks exceptions]}
+        (compose statement-figure entries expected-population nil)]
+    (is (= :unknown status))
+    (is (= :pass (get-in checks [:tie-out :status])))
+    (is (= :unknown (get-in checks [:footing :status])))
+    (is (= :reported-account-balances-not-provided
+           (get-in checks [:footing :reason])))
+    (is (= :pass (get-in checks [:completeness :status])))
+    (is (empty? exceptions))))
+
+(deftest partially-missing-reported-balances-is-unknown
+  (let [{:keys [status checks]}
+        (compose statement-figure entries expected-population {other-key 0M})]
+    (is (= :unknown status))
+    (is (= :unknown (get-in checks [:footing :status])))
+    (is (= :reported-account-balances-missing-keys
+           (get-in checks [:footing :reason])))
+    (is (= [ar-key] (get-in checks [:footing :missing-account-keys])))))
 
 (deftest missing-account-is-exception
   (let [missing-key [:quickbooks "sandbox" "999"]
