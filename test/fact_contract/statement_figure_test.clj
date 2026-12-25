@@ -51,7 +51,7 @@
       :claim-version "rule-v1"}}))
 
 (defn- entry [id record-type txn-date debit-account credit-account amount]
-  {:accounting-record {:accounting-system :quickbooks
+  {:accounting-record-ref {:accounting-system :quickbooks
             :accounting-tenant "sandbox"
             :accounting-record-type record-type
             :accounting-record-id id}
@@ -99,7 +99,7 @@
     (is (= 800M (:entries-balance composition)))
     (is (= 3 (count postings)))
     (is (= #{:journal-entry :invoice :payment}
-           (set (map (comp :accounting-record-type :accounting-record) postings))))
+           (set (map (comp :accounting-record-type :accounting-record-ref) postings))))
     (is (= 3 (count accounting-record-refs)))
     (is (= :pass (get-in checks [:tie-out :status])))
     (is (= 800M (get-in checks [:tie-out :entries-total])))
@@ -115,11 +115,11 @@
 (deftest as-of-excludes-later-entries
   (let [result (compose)
         postings (mapcat :postings (:account-compositions result))]
-    (is (not-any? #(= "a1" (get-in % [:accounting-record :accounting-record-id])) postings))))
+    (is (not-any? #(= "a1" (get-in % [:accounting-record-ref :accounting-record-id])) postings))))
 
 (deftest other-tenant-entries-are-excluded
   (let [other-tenant-entry
-        {:accounting-record {:accounting-system :quickbooks
+        {:accounting-record-ref {:accounting-system :quickbooks
                   :accounting-tenant "other"
                   :accounting-record-type :invoice
                   :accounting-record-id "x1"}
@@ -137,7 +137,7 @@
     (is (= :composed (:status result)))
     (is (= 800M (:entries-total result)))
     (is (= 3 (count postings)))
-    (is (not-any? #(= "x1" (-> % :accounting-record :accounting-record-id)) postings))))
+    (is (not-any? #(= "x1" (-> % :accounting-record-ref :accounting-record-id)) postings))))
 
 (deftest tie-out-mismatch-is-exception
   (let [{:keys [status checks exceptions]}

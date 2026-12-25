@@ -18,7 +18,7 @@
 (def gen-entry
   (gen/fmap
    (fn [[amount idx]]
-     {:accounting-record {:accounting-system :quickbooks
+     {:accounting-record-ref {:accounting-system :quickbooks
                :accounting-tenant "sandbox"
                :accounting-record-type :invoice
                :accounting-record-id (str "e-" idx)}
@@ -57,7 +57,7 @@
     :reported-account-balances {ar-key total}}))
 
 (defn- extra-entry [tenant amount]
-  {:accounting-record {:accounting-system :quickbooks
+  {:accounting-record-ref {:accounting-system :quickbooks
             :accounting-tenant tenant
             :accounting-record-type :invoice
             :accounting-record-id "extra-1"}

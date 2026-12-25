@@ -9,17 +9,17 @@
   (is (= :quickbooks qbo-schema/accounting-system)))
 
 (deftest qbo-accounting-record-shape
-  (is (s/valid? :fact-contract.qbo.schema/accounting-record
+  (is (s/valid? :fact-contract.qbo.schema/accounting-record-ref
                 {:accounting-system :quickbooks
                  :accounting-tenant "sandbox"
                  :accounting-record-type :journal-entry
                  :accounting-record-id "7"}))
-  (is (not (s/valid? :fact-contract.qbo.schema/accounting-record
+  (is (not (s/valid? :fact-contract.qbo.schema/accounting-record-ref
                      {:accounting-system :xero
                       :accounting-tenant "org-123"
                       :accounting-record-type :invoice
                       :accounting-record-id "7"})))
-  (is (not (s/valid? :fact-contract.qbo.schema/accounting-record
+  (is (not (s/valid? :fact-contract.qbo.schema/accounting-record-ref
                      {:accounting-system :quickbooks
                       :accounting-tenant "sandbox"
                       :accounting-record-type :not-a-qbo-type

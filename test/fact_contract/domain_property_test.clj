@@ -15,7 +15,7 @@
 (def gen-entry
   (gen/fmap
    (fn [[amount account-a account-b]]
-     {:accounting-record {:accounting-system :quickbooks
+     {:accounting-record-ref {:accounting-system :quickbooks
                :accounting-tenant "sandbox"
                :accounting-record-type :journal-entry
                :accounting-record-id "sample-1"}
@@ -62,4 +62,4 @@
 (defspec missing-accounting-record-is-rejected 100
   (prop/for-all [entry gen-entry]
     (= {:accepted? false :reasons [:invalid-shape]}
-       (domain/accept-entry (dissoc entry :accounting-record)))))
+       (domain/accept-entry (dissoc entry :accounting-record-ref)))))

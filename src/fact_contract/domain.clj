@@ -50,7 +50,7 @@
 ;; Data Shapes
 ;; (Passing shape validation does not guarantee acceptance.)
 
-(s/def ::accounting-record
+(s/def ::accounting-record-ref
   (s/keys :req-un [::accounting-system
                    ::accounting-tenant
                    ::accounting-record-type
@@ -134,7 +134,7 @@
   (s/coll-of ::entry-line :kind vector?))
 
 (s/def ::entry
-  (s/keys :req-un [::accounting-record ::txn-date ::entry-lines]))
+  (s/keys :req-un [::accounting-record-ref ::txn-date ::entry-lines]))
 
 ;; Domain Rules
 ;; (One rule one reject reason.)
@@ -162,7 +162,7 @@
 ;; Boundary (to external Accounting Systems)
 
 ;; Just considering importing rejection。It's not about reviewer's exception、evidence gap analysis.
-;; {:accounting-record {:accounting-system :quickbooks
+;; {:accounting-record-ref {:accounting-system :quickbooks
 ;;           :accounting-tenant "sandbox"
 ;;           :accounting-record-type :journal-entry
 ;;           :accounting-record-id "16536"}

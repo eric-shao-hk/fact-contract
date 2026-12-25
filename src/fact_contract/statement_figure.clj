@@ -27,10 +27,10 @@
 (s/def ::reported-account-balances
   (s/map-of ::domain/ledger-account-key decimal?))
 
-(s/def ::accounting-record ::domain/accounting-record)
+(s/def ::accounting-record-ref ::domain/accounting-record-ref)
 
 (s/def ::posting
-  (s/keys :req-un [::accounting-record
+  (s/keys :req-un [::accounting-record-ref
                    ::domain/txn-date
                    ::domain/line-id
                    ::domain/posting-type
@@ -57,8 +57,8 @@
   "Accepted entries for the figure's accounting system and as-of date."
   [entries accounting-system accounting-tenant as-of]
   (filter (fn [entry]
-            (and (= accounting-system (get-in entry [:accounting-record :accounting-system]))
-                 (= accounting-tenant (get-in entry [:accounting-record :accounting-tenant]))
+            (and (= accounting-system (get-in entry [:accounting-record-ref :accounting-system]))
+                 (= accounting-tenant (get-in entry [:accounting-record-ref :accounting-tenant]))
                  (on-or-before? (:txn-date entry) as-of)))
           entries))
 
@@ -69,7 +69,7 @@
   (vec (for [entry scoped-entries
              line (:entry-lines entry)
              :when (= account-id (:account-id line))]
-         {:accounting-record (:accounting-record entry)
+         {:accounting-record-ref (:accounting-record-ref entry)
           :txn-date (:txn-date entry)
           :line-id (:line-id line)
           :posting-type (:posting-type line)
@@ -246,5 +246,5 @@
                      :checks checks
                      :exceptions exceptions
                      :accounting-record-refs
-                     (vec (distinct (map :accounting-record
+                     (vec (distinct (map :accounting-record-ref
                                          (mapcat :postings compositions))))}))))))))))

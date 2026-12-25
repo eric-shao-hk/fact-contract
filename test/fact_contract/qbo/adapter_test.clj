@@ -85,7 +85,7 @@
             :accounting-tenant "sandbox"
             :accounting-record-type :journal-entry
             :accounting-record-id (str (:Id raw))}
-           (:accounting-record entry)))
+           (:accounting-record-ref entry)))
     (is (= (:TxnDate raw) (:txn-date entry)))
     (is (= (count (:Line raw))
            (count (:entry-lines entry))))

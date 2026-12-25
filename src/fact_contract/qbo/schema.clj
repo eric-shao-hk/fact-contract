@@ -21,18 +21,18 @@
     :refund-receipt
     :sales-receipt})
 
-(defn- qbo-accounting-system? [accounting-record]
-  (= accounting-system (:accounting-system accounting-record)))
+(defn- qbo-accounting-system? [accounting-record-ref]
+  (= accounting-system (:accounting-system accounting-record-ref)))
 
-(defn- qbo-accounting-record-type? [accounting-record]
+(defn- qbo-accounting-record-type? [accounting-record-ref]
   (s/valid? ::accounting-record-type
-            (:accounting-record-type accounting-record)))
+            (:accounting-record-type accounting-record-ref)))
 
 ;; A QBO accounting record must satisfy three things:
-;;   1. valid core accounting-record shape (:fact-contract.domain/accounting-record)
+;;   1. valid core accounting-record-ref shape (:fact-contract.domain/accounting-record-ref)
 ;;   2. accounting-system is :quickbooks
 ;;   3. accounting-record-type is one of QBO's record types
-(s/def ::accounting-record
-  (s/and :fact-contract.domain/accounting-record
+(s/def ::accounting-record-ref
+  (s/and :fact-contract.domain/accounting-record-ref
          qbo-accounting-system?
          qbo-accounting-record-type?))

@@ -1,5 +1,5 @@
 (ns fact-contract.qbo.report
-  "QuickBooks Online Reports API helpers and GeneralLedger accounting-record lookup."
+  "QuickBooks Online Reports API helpers and GeneralLedger accounting-record query lookup."
   (:require
    [fact-contract.qbo.config :as config]
    [fact-contract.qbo.session :as session]

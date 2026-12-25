@@ -48,7 +48,7 @@
    (journal-entry->domain raw-entry "sandbox"))
   ([raw-entry accounting-tenant]
    (let [{:keys [Id TxnDate Line]} raw-entry]
-     {:accounting-record {:accounting-system qbo-schema/accounting-system
+     {:accounting-record-ref {:accounting-system qbo-schema/accounting-system
                           :accounting-tenant accounting-tenant
                           :accounting-record-type :journal-entry
                           :accounting-record-id (str Id)}

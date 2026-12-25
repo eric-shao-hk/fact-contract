@@ -12,7 +12,7 @@
 ;;            :account-type "Bank"}})
 
 (def raw-entry
-  {:accounting-record {:accounting-system :quickbooks
+  {:accounting-record-ref {:accounting-system :quickbooks
             :accounting-tenant "sandbox"
             :accounting-record-type :journal-entry
             :accounting-record-id "16536"}
@@ -34,10 +34,10 @@
 (deftest rejects-import-reasons
   (testing "invalid shape"
     (is (= {:accepted? false :reasons [:invalid-shape]}
-           (sut/accept-entry (dissoc raw-entry :accounting-record))))
+           (sut/accept-entry (dissoc raw-entry :accounting-record-ref))))
     (is (= {:accepted? false :reasons [:invalid-shape]}
            (sut/accept-entry
-            (update raw-entry :accounting-record dissoc :accounting-record-type))))
+            (update raw-entry :accounting-record-ref dissoc :accounting-record-type))))
     (is (= {:accepted? false :reasons [:invalid-shape]}
            (sut/accept-entry (dissoc raw-entry :txn-date)))))
   (testing "too few lines"
@@ -84,7 +84,7 @@
                        {[:quickbooks "sandbox"] account})))))
 
 (deftest accounting-system-is-open
-  (is (s/valid? :fact-contract.domain/accounting-record
+  (is (s/valid? :fact-contract.domain/accounting-record-ref
                 {:accounting-system :xero
                  :accounting-tenant "org-123"
                  :accounting-record-type :some-record
