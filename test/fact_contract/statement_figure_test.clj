@@ -32,22 +32,22 @@
     {:statement-figure
      {:claim-owner :management
       :claim-scope scope
-      :claim-source :seller-report
+      :claim-provenance :seller-report
       :claim-version "2025-12-31"}
      :expected-account-population
      {:claim-owner :management
       :claim-scope scope
-      :claim-source :tb-mapping
+      :claim-provenance :tb-mapping
       :claim-version "tb-2025-12-31"}
      :reported-account-balances
      {:claim-owner :management
       :claim-scope scope
-      :claim-source :trial-balance
+      :claim-provenance :trial-balance
       :claim-version "tb-2025-12-31"}
      :ledger-account-keys
      {:claim-owner :fact-contract-system
       :claim-scope scope
-      :claim-source :qbo-inference
+      :claim-provenance :qbo-inference
       :claim-version "rule-v1"}}))
 
 (defn- entry [id record-type txn-date debit-account credit-account amount]

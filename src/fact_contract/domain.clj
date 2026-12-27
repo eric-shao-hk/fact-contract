@@ -29,7 +29,7 @@
 
 ;;;; Claim vocabulary
 (s/def ::claim-owner #{:management :fact-contract-system :advisor})
-(s/def ::claim-source keyword?)
+(s/def ::claim-provenance keyword?)
 (s/def ::claim-version (s/and string? not-empty))
 
 ;;;; Statement figure vocabulary (first slice: closing balance only)
@@ -115,7 +115,7 @@
 (s/def ::claim-metadata
   (s/keys :req-un [::claim-owner
                    ::claim-scope
-                   ::claim-source
+                   ::claim-provenance
                    ::claim-version]))
 
 (s/def ::claim-subject
@@ -126,6 +126,17 @@
 
 (s/def ::claims
   (s/map-of ::claim-subject ::claim-metadata))
+
+;; Advisor review of a statement figure and its evidence version.
+(s/def ::review-conclusion
+  #{:no-exception :exception :open-item})
+(s/def ::reviewed-evidence-version (s/and string? not-empty))
+
+(s/def ::statement-figure-review
+  (s/keys :req-un [::statement-figure-key
+                   ::reviewed-by
+                   ::review-conclusion
+                   ::reviewed-evidence-version]))
 
 (s/def ::entry-line
   (s/keys :req-un [::line-id ::account-id ::posting-type ::amount]))

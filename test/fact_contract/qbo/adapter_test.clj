@@ -92,14 +92,14 @@
     (is (every? #(contains? #{:debit :credit} (:posting-type %))
                 (:entry-lines entry)))))
 
-(deftest qbo-sample-passes-import-gate
+(deftest qbo-sample-passes-import-validation
   (let [raw (first raw-journal-entries)
         entry (adapter/journal-entry->domain raw "sandbox")
         result (domain/accept-entry entry)]
     (is (= true (:accepted? result)))
     (is (= entry (:entry result)))))
 
-(deftest all-sample-journal-entries-pass-import-gate
+(deftest all-sample-journal-entries-pass-import-validation
   (doseq [raw raw-journal-entries]
     (let [entry (adapter/journal-entry->domain raw "sandbox")
           result (domain/accept-entry entry)]
