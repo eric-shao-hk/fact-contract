@@ -175,7 +175,7 @@
 ;; Just considering importing rejection。It's not about reviewer's exception、evidence gap analysis.
 ;; {:accounting-record-ref {:accounting-system :quickbooks
 ;;           :accounting-tenant "sandbox"
-;;           :accounting-record-type :journal-entry
+;;           :accounting-record-type :manual-or-adjusting-journal-entry
 ;;           :accounting-record-id "16536"}
 ;;  :txn-date "2025-03-22"
 ;;  :entry-lines [{:line-id "1"

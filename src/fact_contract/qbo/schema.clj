@@ -16,7 +16,7 @@
     :credit-memo
     :deposit
     :inventory-adjustment
-    :journal-entry
+    :manual-or-adjusting-journal-entry
     :purchase
     :refund-receipt
     :sales-receipt})

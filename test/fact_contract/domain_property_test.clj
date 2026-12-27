@@ -17,7 +17,7 @@
    (fn [[amount account-a account-b]]
      {:accounting-record-ref {:accounting-system :quickbooks
                :accounting-tenant "sandbox"
-               :accounting-record-type :journal-entry
+               :accounting-record-type :manual-or-adjusting-journal-entry
                :accounting-record-id "sample-1"}
       :txn-date "2025-03-22"
       :entry-lines [{:line-id "1"

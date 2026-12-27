@@ -50,7 +50,7 @@
    (let [{:keys [Id TxnDate Line]} raw-entry]
      {:accounting-record-ref {:accounting-system qbo-schema/accounting-system
                           :accounting-tenant accounting-tenant
-                          :accounting-record-type :journal-entry
+                          :accounting-record-type :manual-or-adjusting-journal-entry
                           :accounting-record-id (str Id)}
       :txn-date TxnDate
       :entry-lines (mapv line->domain Line)})))

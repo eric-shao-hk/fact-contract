@@ -83,7 +83,7 @@
         entry (adapter/journal-entry->domain raw "sandbox")]
     (is (= {:accounting-system :quickbooks
             :accounting-tenant "sandbox"
-            :accounting-record-type :journal-entry
+            :accounting-record-type :manual-or-adjusting-journal-entry
             :accounting-record-id (str (:Id raw))}
            (:accounting-record-ref entry)))
     (is (= (:TxnDate raw) (:txn-date entry)))

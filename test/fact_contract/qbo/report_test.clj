@@ -31,7 +31,7 @@
          (report/accounting-record-query-for-gl-row {:transaction-type "Invoice"})))
   (is (= {:query-entity "Payment" :accounting-record-type :payment}
          (report/accounting-record-query-for-gl-row {:transaction-type "Payment"})))
-  (is (= {:query-entity "JournalEntry" :accounting-record-type :journal-entry}
+  (is (= {:query-entity "JournalEntry" :accounting-record-type :manual-or-adjusting-journal-entry}
          (report/accounting-record-query-for-gl-row {:transaction-type "Journal Entry"})))
   (is (= {:query-entity "Purchase" :accounting-record-type :purchase}
          (report/accounting-record-query-for-gl-row {:transaction-type "Expense"})))

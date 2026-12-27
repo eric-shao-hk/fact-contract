@@ -12,7 +12,7 @@
   (is (s/valid? :fact-contract.qbo.schema/accounting-record-ref
                 {:accounting-system :quickbooks
                  :accounting-tenant "sandbox"
-                 :accounting-record-type :journal-entry
+                 :accounting-record-type :manual-or-adjusting-journal-entry
                  :accounting-record-id "7"}))
   (is (not (s/valid? :fact-contract.qbo.schema/accounting-record-ref
                      {:accounting-system :xero
