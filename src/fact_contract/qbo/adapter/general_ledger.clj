@@ -6,7 +6,9 @@
   normal-balance-signed amount to positive amount + debit/credit posting
   using the account's normal balance.
 
-  Report furniture (Beginning Balance rows) and zero-amount rows are not
+  Beginning Balance rows are not postings; they are extracted separately as
+  opening-account-balances (debit-positive) so closing balances can include
+  them without pretending they are transactions. Zero-amount rows are not
   postings. Groups that cannot become a valid balanced entry are reported
   as explicit exceptions instead of being guessed or silently dropped."
   (:require
@@ -26,11 +28,20 @@
     (data-row? node)
     (let [cells (vec (:ColData node))
           cell-value (fn [index] (:value (nth cells index nil)))
-          transaction-type (cell-value 1)]
-      (when-not (adapter/blank-value? transaction-type)
+          transaction-type (cell-value 1)
+          date (cell-value 0)]
+      (cond
+        (= "Beginning Balance" date)
         (swap! out conj
-               {:account-id inherited-account-id
-                :date (cell-value 0)
+               {:row-kind :opening
+                :account-id inherited-account-id
+                :amount-raw (cell-value 7)})
+
+        (not (adapter/blank-value? transaction-type))
+        (swap! out conj
+               {:row-kind :transaction
+                :account-id inherited-account-id
+                :date date
                 :transaction-type (str transaction-type)
                 :transaction-id (some-> (nth cells 1 nil) :id str)
                 :amount-raw (cell-value 6)})))
@@ -45,7 +56,7 @@
 
     :else nil))
 
-(defn- gl-transaction-rows [raw-general-ledger]
+(defn- gl-rows [raw-general-ledger]
   (let [out (atom [])]
     (doseq [section (get-in raw-general-ledger [:Rows :Row])]
       (walk-sections section nil out))
@@ -157,33 +168,100 @@
                   {:exceptions [(merge base {:type :invalid-normalized-entry
                                              :reasons reasons})]})))))))))
 
+(defn- normalize-opening-row
+  [account-normal-balances accounting-system accounting-tenant row-index row]
+  (let [{:keys [account-id amount-raw]} row
+        amount (adapter/parse-money amount-raw)]
+    (cond
+      (nil? amount)
+      {:exception {:type :invalid-opening-balance
+                   :row-index row-index}}
+
+      (adapter/blank-value? account-id)
+      {:exception {:type :missing-account-id
+                   :context :opening-balance
+                   :row-index row-index}}
+
+      :else
+      (let [normal-balance (get account-normal-balances account-id)]
+        (if (nil? normal-balance)
+          {:exception {:type :missing-account-classification
+                       :context :opening-balance
+                       :account-id account-id
+                       :row-index row-index}}
+          {:key [accounting-system accounting-tenant account-id]
+           :amount (if (= :debit normal-balance) amount (- amount))
+           :row-index row-index})))))
+
+(defn- normalize-opening-rows
+  [opening-rows account-normal-balances accounting-system accounting-tenant]
+  (let [parsed (map-indexed
+                (fn [index row]
+                  (normalize-opening-row account-normal-balances
+                                         accounting-system accounting-tenant
+                                         index row))
+                opening-rows)
+        row-exceptions (keep :exception parsed)
+        entries (filter :key parsed)
+        duplicates (->> entries
+                        (group-by :key)
+                        (filter (fn [[_ group]] (< 1 (count group))))
+                        (map (fn [[ledger-account-key group]]
+                               {:type :duplicate-opening-balance
+                                :ledger-account-key ledger-account-key
+                                :row-indexes (mapv :row-index group)}))
+                        (sort-by #(pr-str (:ledger-account-key %)))
+                        vec)
+        duplicate-keys (set (map :ledger-account-key duplicates))
+        opening-account-balances
+        (into {}
+              (comp (remove #(contains? duplicate-keys (:key %)))
+                    (map (juxt :key :amount)))
+              entries)]
+    {:opening-account-balances opening-account-balances
+     :exceptions (vec (concat row-exceptions duplicates))}))
+
 (defn general-ledger->entries
-  "Convert a raw QBO GeneralLedger report to normalized domain entries.
+  "Convert a raw QBO GeneralLedger report to normalized domain entries and
+  opening account balances.
 
   account-normal-balances maps QBO account ids to :debit or :credit normal
   balance (see fact-contract.qbo.adapter.account/normal-balances).
 
   Returns {:entries [entry ...]
+           :opening-account-balances {ledger-account-key decimal}
            :exceptions [ ... ]}.
 
-  Entries are valid under domain/accept-entry. Groups that cannot become a
-  valid balanced entry are omitted from :entries and reported in
-  :exceptions with their transaction type and id."
+  Entries are valid under domain/accept-entry. Opening balances are
+  debit-positive and come from Beginning Balance rows, not synthetic
+  entries. Groups or opening rows that cannot be normalized are omitted and
+  reported in :exceptions."
   [raw-general-ledger account-normal-balances accounting-system accounting-tenant]
-  (let [rows (gl-transaction-rows raw-general-ledger)
+  (let [all-rows (gl-rows raw-general-ledger)
+        rows (filter #(= :transaction (:row-kind %)) all-rows)
+        opening-rows (filter #(= :opening (:row-kind %)) all-rows)
         groups (->> rows
                     (group-by (juxt :transaction-type :transaction-id))
-                    (sort-by (comp pr-str key)))]
-    (reduce (fn [result [[gl-type transaction-id] group-rows]]
-              (let [{:keys [entry exceptions]}
-                    (normalize-group account-normal-balances
-                                     accounting-system
-                                     accounting-tenant
-                                     [gl-type transaction-id]
-                                     group-rows)]
-                (cond-> result
-                  entry (update :entries conj entry)
-                  (seq exceptions) (update :exceptions into exceptions))))
-            {:entries []
-             :exceptions []}
-            groups)))
+                    (sort-by (comp pr-str key)))
+        entries-result
+        (reduce (fn [result [[gl-type transaction-id] group-rows]]
+                  (let [{:keys [entry exceptions]}
+                        (normalize-group account-normal-balances
+                                         accounting-system
+                                         accounting-tenant
+                                         [gl-type transaction-id]
+                                         group-rows)]
+                    (cond-> result
+                      entry (update :entries conj entry)
+                      (seq exceptions) (update :exceptions into exceptions))))
+                {:entries []
+                 :exceptions []}
+                groups)
+        opening-result (normalize-opening-rows opening-rows
+                                               account-normal-balances
+                                               accounting-system
+                                               accounting-tenant)]
+    {:entries (:entries entries-result)
+     :opening-account-balances (:opening-account-balances opening-result)
+     :exceptions (vec (concat (:exceptions entries-result)
+                              (:exceptions opening-result)))}))

@@ -156,10 +156,16 @@
   (let [raw-accounts (get-in fixture [:raw :accounts :QueryResponse :Account])
         raw-gl (get-in fixture [:raw :general-ledger])
         normal-balances (account/normal-balances raw-accounts)
-        {:keys [entries exceptions]}
+        {:keys [entries opening-account-balances exceptions]}
         (general-ledger/general-ledger->entries
          raw-gl normal-balances :quickbooks tenant)]
     (is (= 91 (count entries)))
+    (is (= 23 (count opening-account-balances)))
+    (is (= 1739.00M (get opening-account-balances [:quickbooks tenant "84"])))
+    (is (= -392.94M (get opening-account-balances [:quickbooks tenant "33"])))
+    (is (= 4490.76M (get opening-account-balances [:quickbooks tenant "35"])))
+    (is (= 687.15M (get opening-account-balances [:quickbooks tenant "4"])))
+    (is (= -5000.00M (get opening-account-balances [:quickbooks tenant "34"])))
     (is (= [{:type :too-few-posting-lines
              :gl-transaction-type "Payment"
              :transaction-id "74"

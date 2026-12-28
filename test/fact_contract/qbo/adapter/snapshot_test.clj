@@ -29,7 +29,8 @@
                 accounts))))
 
 (deftest fixture-trial-balance-normalizes-to-debit-positive-balances
-  (let [{:keys [accounts reported-account-balances entries exceptions]}
+  (let [{:keys [accounts reported-account-balances entries
+                opening-account-balances exceptions]}
         (adapter-snapshot/normalize-snapshot fixture)]
     (is (= 46 (count reported-account-balances)))
     (is (= 5281.52M (get reported-account-balances [:quickbooks tenant "84"])))
@@ -39,6 +40,9 @@
     (is (zero? (reduce + 0M (vals reported-account-balances))))
     (is (every? #(contains? accounts %) (keys reported-account-balances)))
     (is (= 91 (count entries)))
+    (is (= 23 (count opening-account-balances)))
+    (is (= 1739.00M (get opening-account-balances [:quickbooks tenant "84"])))
+    (is (= -392.94M (get opening-account-balances [:quickbooks tenant "33"])))
     (is (= [{:type :too-few-posting-lines
              :gl-transaction-type "Payment"
              :transaction-id "74"
@@ -46,9 +50,10 @@
            exceptions))))
 
 (deftest snapshot-entries-come-from-general-ledger
-  (let [{:keys [entries exceptions]}
+  (let [{:keys [entries opening-account-balances exceptions]}
         (adapter-snapshot/snapshot->entries fixture)]
     (is (= 91 (count entries)))
+    (is (= 23 (count opening-account-balances)))
     (is (= 1 (count exceptions)))
     (is (every? #(s/valid? ::domain/entry %) entries))
     (is (every? #(:accepted? (domain/accept-entry %)) entries))))

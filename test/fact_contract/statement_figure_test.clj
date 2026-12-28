@@ -51,6 +51,11 @@
       :claim-scope scope
       :claim-provenance :trial-balance
       :claim-version "tb-2025-12-31"}
+     :opening-account-balances
+     {:claim-owner :management
+      :claim-scope scope
+      :claim-provenance :general-ledger
+      :claim-version "gl-2025-12-31"}
      :ledger-account-keys
      {:claim-owner :fact-contract-system
       :claim-scope scope
@@ -102,17 +107,25 @@
     (is (= [:quickbooks "sandbox" :balance-sheet "Trade receivables" "2025-12-31"]
            (:statement-figure-key result)))
     (is (= 800M entries-total))
+    (is (= 0M (:opening-total result)))
+    (is (= 800M (:closing-total result)))
     (is (= 800M (:presentation-entries-total result)))
+    (is (= 800M (:presentation-closing-total result)))
     (is (= 1 (count account-compositions)))
     (is (= ar-key (:ledger-account-key composition)))
+    (is (= 0M (:opening-balance composition)))
     (is (= 800M (:entries-balance composition)))
+    (is (= 800M (:closing-balance composition)))
     (is (= 3 (count postings)))
     (is (= #{:manual-journal-entry :invoice :payment}
            (set (map (comp :accounting-record-type :accounting-record-ref) postings))))
     (is (= 3 (count accounting-record-refs)))
     (is (= :pass (get-in checks [:tie-out :status])))
     (is (= 800M (get-in checks [:tie-out :entries-total])))
+    (is (= 0M (get-in checks [:tie-out :opening-total])))
+    (is (= 800M (get-in checks [:tie-out :closing-total])))
     (is (= 800M (get-in checks [:tie-out :presentation-entries-total])))
+    (is (= 800M (get-in checks [:tie-out :presentation-closing-total])))
     (is (= :pass (get-in checks [:footing :status])))
     (is (= 800M (get-in checks [:footing :reported-total])))
     (is (= 800M (get-in checks [:footing :presentation-reported-total])))
@@ -419,4 +432,63 @@
           :entries entries})]
     (is (= :exception (:status result)))
     (is (= [{:type :invalid-fsli-definitions}]
+           (:exceptions result)))))
+
+(deftest opening-balance-plus-entries-composes-closing-total
+  (let [figure (assoc statement-figure :value 900M)
+        result
+        (sf/compose-statement-figure
+         {:statement-figure figure
+          :fsli-definitions fsli-definitions
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries
+          :opening-account-balances {ar-key 100M}
+          :expected-account-population #{ar-key}
+          :reported-account-balances {ar-key 900M}})
+        composition (first (:account-compositions result))
+        tie-out (:tie-out (:checks result))]
+    (is (= :composed (:status result)))
+    (is (= 800M (:entries-total result)))
+    (is (= 100M (:opening-total result)))
+    (is (= 900M (:closing-total result)))
+    (is (= 900M (:presentation-closing-total result)))
+    (is (= 100M (:opening-balance composition)))
+    (is (= 800M (:entries-balance composition)))
+    (is (= 900M (:closing-balance composition)))
+    (is (= :pass (:status tie-out)))
+    (is (= 900M (:closing-total tie-out)))
+    (is (= 900M (:presentation-closing-total tie-out)))))
+
+(deftest credit-normal-opening-plus-entries-present-positively
+  (let [period-entry (entry "b2" :bill "2025-12-21" "6000" "33" 1209.73M)
+        result
+        (sf/compose-statement-figure
+         {:statement-figure ap-figure
+          :fsli-definitions ap-fsli-definitions
+          :ledger-account-keys #{ap-key}
+          :accounts {ap-key ap-account}
+          :entries [period-entry]
+          :opening-account-balances {ap-key -392.94M}
+          :expected-account-population #{ap-key}
+          :reported-account-balances {ap-key -1602.67M}})]
+    (is (= :composed (:status result)))
+    (is (= -1209.73M (:entries-total result)))
+    (is (= -392.94M (:opening-total result)))
+    (is (= -1602.67M (:closing-total result)))
+    (is (= 1602.67M (:presentation-closing-total result)))
+    (is (= :pass (get-in result [:checks :tie-out :status])))
+    (is (= :pass (get-in result [:checks :footing :status])))))
+
+(deftest invalid-opening-account-balances-is-exception
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries
+          :opening-account-balances {ar-key "not-a-decimal"}})]
+    (is (= :exception (:status result)))
+    (is (= [{:type :invalid-opening-account-balances}]
            (:exceptions result)))))

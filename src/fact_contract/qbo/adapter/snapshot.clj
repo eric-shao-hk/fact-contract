@@ -66,5 +66,6 @@
     {:accounts accounts
      :reported-account-balances (:reported-account-balances trial-balance)
      :entries (:entries entries)
+     :opening-account-balances (:opening-account-balances entries)
      :exceptions (vec (concat (:exceptions trial-balance)
                               (:exceptions entries)))}))

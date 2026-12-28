@@ -122,6 +122,7 @@
   #{:statement-figure
     :expected-account-population
     :reported-account-balances
+    :opening-account-balances
     :ledger-account-keys})
 
 (s/def ::claims

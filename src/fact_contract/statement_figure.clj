@@ -31,6 +31,9 @@
 (s/def ::reported-account-balances
   (s/map-of ::domain/ledger-account-key decimal?))
 
+(s/def ::opening-account-balances
+  (s/map-of ::domain/ledger-account-key decimal?))
+
 (s/def ::accounting-record-ref ::domain/accounting-record-ref)
 
 (s/def ::posting
@@ -80,11 +83,15 @@
           :amount (:amount line)})))
 
 (defn- compose-account
-  [accounts scoped-entries ledger-account-key]
-  (let [[_ _ account-id] ledger-account-key]
+  [accounts scoped-entries opening-account-balances ledger-account-key]
+  (let [[_ _ account-id] ledger-account-key
+        opening-balance (get opening-account-balances ledger-account-key 0M)
+        entries-balance (domain/account-net scoped-entries account-id)]
     {:ledger-account-key ledger-account-key
      :account (get accounts ledger-account-key)
-     :entries-balance (domain/account-net scoped-entries account-id)
+     :opening-balance opening-balance
+     :entries-balance entries-balance
+     :closing-balance (+ opening-balance entries-balance)
      :postings (postings-for-account scoped-entries account-id)}))
 
 (defn- invalid-entries
@@ -106,7 +113,10 @@
    :claims claims
    :account-compositions []
    :entries-total nil
+   :opening-total nil
+   :closing-total nil
    :presentation-entries-total nil
+   :presentation-closing-total nil
    :checks {}
    :exceptions exceptions
    :accounting-record-refs []})
@@ -125,13 +135,17 @@
       (- normal-signed))))
 
 (defn- tie-out-check
-  [statement-figure entries-total fsli-definition]
-  (let [presented (presentation-total fsli-definition entries-total)]
+  [statement-figure entries-total opening-total closing-total fsli-definition]
+  (let [presented-entries (presentation-total fsli-definition entries-total)
+        presented-closing (presentation-total fsli-definition closing-total)]
     {:check :tie-out
-     :status (if (= presented (:value statement-figure)) :pass :fail)
+     :status (if (= presented-closing (:value statement-figure)) :pass :fail)
      :statement-value (:value statement-figure)
      :entries-total entries-total
-     :presentation-entries-total presented}))
+     :opening-total opening-total
+     :closing-total closing-total
+     :presentation-entries-total presented-entries
+     :presentation-closing-total presented-closing}))
 
 (defn- footing-check
   [statement-figure account-keys reported-account-balances fsli-definition]
@@ -184,14 +198,15 @@
     :ledger-account-keys           explicit account grouping (set/seq)
     :accounts                      ledger accounts keyed by ledger-account-key
     :entries                       domain entries (manual + automatic)
+    :opening-account-balances      optional debit-positive opening balances
     :expected-account-population   optional expected FSLI account population
     :reported-account-balances     optional seller-provided account balances
     :claims                        optional map of claim metadata by subject
 
-  Returns account compositions, entries-total, presentation-entries-total,
-  checks, exceptions, accounting record refs and the supplied claims map.
-  No account grouping inference happens here; claims are echoed, not inferred
-  or auto-filled.
+  Returns account compositions, entries-total, opening-total, closing-total,
+  presentation totals, checks, exceptions, accounting record refs and the
+  supplied claims map. No account grouping inference happens here; claims
+  are echoed, not inferred or auto-filled.
 
   Status:
     :composed   no failed or unknown checks
@@ -199,11 +214,14 @@
     :exception  invalid input / missing account / missing FSLI definition /
                 failed check
 
-  Ledger totals remain debit-positive in account-compositions, entries-total
-  and reported-total. tie-out and footing convert them to the figure's
-  presentation sign before comparing with the statement value."
+  Ledger totals remain debit-positive in account-compositions, entries-total,
+  opening-total, closing-total and reported-total. closing-total is
+  opening-total plus entries-total; missing opening keys default to zero.
+  tie-out and footing convert ledger totals to the figure's presentation sign
+  before comparing with the statement value."
   [{:keys [statement-figure fsli-definitions ledger-account-keys accounts entries
-           expected-account-population reported-account-balances claims]}]
+           opening-account-balances expected-account-population
+           reported-account-balances claims]}]
   (let [account-keys (set ledger-account-keys)
         invalid (invalid-entries entries)
         expected (when (some? expected-account-population)
@@ -215,6 +233,11 @@
 
       (not (s/valid? ::domain/claims claims))
       (exception-result statement-figure claims [{:type :invalid-claims}])
+
+      (and (some? opening-account-balances)
+           (not (s/valid? ::opening-account-balances opening-account-balances)))
+      (exception-result statement-figure claims
+                        [{:type :invalid-opening-account-balances}])
 
       (not (s/valid? ::domain/fsli-definitions fsli-definitions))
       (exception-result statement-figure claims [{:type :invalid-fsli-definitions}])
@@ -254,12 +277,18 @@
                                                       (:accounting-tenant statement-figure)
                                                       (:as-of statement-figure)))
                         compositions (mapv (fn [k]
-                                             (compose-account accounts scoped k))
+                                             (compose-account accounts scoped
+                                                              opening-account-balances k))
                                            ordered-keys)
                         entries-total (reduce + 0M (map :entries-balance compositions))
+                        opening-total (reduce + 0M (map :opening-balance compositions))
+                        closing-total (+ opening-total entries-total)
                         presentation-entries-total (presentation-total fsli-definition
                                                                        entries-total)
+                        presentation-closing-total (presentation-total fsli-definition
+                                                                       closing-total)
                         tie-out (tie-out-check statement-figure entries-total
+                                               opening-total closing-total
                                                fsli-definition)
                         footing (footing-check statement-figure account-keys
                                                reported-account-balances
@@ -280,7 +309,10 @@
                      :fsli-definition fsli-definition
                      :account-compositions compositions
                      :entries-total entries-total
+                     :opening-total opening-total
+                     :closing-total closing-total
                      :presentation-entries-total presentation-entries-total
+                     :presentation-closing-total presentation-closing-total
                      :checks checks
                      :exceptions exceptions
                      :accounting-record-refs
