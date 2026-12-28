@@ -69,3 +69,18 @@
 (deftest accounts->domain-is-valid-domain-accounts
   (is (s/valid? :fact-contract.domain/accounts
                 (account/accounts->domain raw-accounts "sandbox"))))
+
+(deftest normal-balance-uses-qbo-classification
+  (is (= :debit (account/normal-balance {:Classification "Asset"})))
+  (is (= :debit (account/normal-balance {:Classification "Expense"})))
+  (is (= :credit (account/normal-balance {:Classification "Liability"})))
+  (is (= :credit (account/normal-balance {:Classification "Equity"})))
+  (is (= :credit (account/normal-balance {:Classification "Revenue"})))
+  (is (nil? (account/normal-balance {:Classification "Unknown"}))))
+
+(deftest normal-balances-maps-account-ids
+  (let [balances (account/normal-balances
+                  [{:Id "1" :Classification "Asset"}
+                   {:Id "2" :Classification "Liability"}
+                   {:Id "3" :Classification "Unknown"}])]
+    (is (= {"1" :debit "2" :credit} balances))))

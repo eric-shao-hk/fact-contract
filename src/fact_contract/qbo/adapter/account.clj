@@ -25,3 +25,24 @@
                  [[qbo-schema/accounting-system accounting-tenant account-id]
                   account])))
         (into {}))))
+
+(defn normal-balance
+  "Return the QBO account's normal balance, or nil when Classification is
+  unknown. Cost of Goods Sold accounts use QBO Classification \"Expense\"."
+  [raw-account]
+  (case (:Classification raw-account)
+    ("Asset" "Expense") :debit
+    ("Liability" "Equity" "Revenue") :credit
+    nil))
+
+(defn normal-balances
+  "Map raw QBO Account ids to their :debit / :credit normal balance.
+  Accounts with unknown classification are omitted so the GL adapter can
+  report them explicitly instead of guessing a posting side."
+  [raw-accounts]
+  (into {}
+        (keep (fn [raw]
+                (let [account-normal-balance (normal-balance raw)]
+                  (when account-normal-balance
+                    [(str (:Id raw)) account-normal-balance]))))
+        raw-accounts))

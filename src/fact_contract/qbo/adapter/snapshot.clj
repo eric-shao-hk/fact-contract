@@ -9,6 +9,7 @@
    [clojure.spec.alpha :as s]
    [fact-contract.domain :as domain]
    [fact-contract.qbo.adapter.account :as account]
+   [fact-contract.qbo.adapter.general-ledger :as general-ledger]
    [fact-contract.qbo.adapter.trial-balance :as trial-balance]
    [fact-contract.qbo.snapshot :as snapshot]))
 
@@ -27,8 +28,27 @@
                       {:type :invalid-accounts})))
     accounts))
 
+(defn snapshot->entries
+  "Normalize the snapshot's GeneralLedger view to domain entries.
+
+  Returns {:entries [...] :exceptions [...]}. Account normal balances come
+  from the snapshot's raw Account master, so missing classifications become
+  explicit exceptions rather than guessed posting sides."
+  [snap]
+  (when-not (s/valid? ::snapshot/snapshot snap)
+    (throw (ex-info "Invalid QBO snapshot"
+                    {:type :invalid-snapshot})))
+  (let [raw-accounts (get-in snap [:raw :accounts :QueryResponse :Account])
+        normal-balances (account/normal-balances raw-accounts)]
+    (general-ledger/general-ledger->entries
+     (get-in snap [:raw :general-ledger])
+     normal-balances
+     (:accounting-system snap)
+     (:accounting-tenant snap))))
+
 (defn normalize-snapshot
-  "Normalize the Account master and TrialBalance views of one snapshot.
+  "Normalize the Account master, TrialBalance and GeneralLedger views of one
+  snapshot.
 
   Returns the core inputs plus any normalization exceptions. This does not
   infer ledger-account-keys or expected-account-population; those remain
@@ -41,7 +61,10 @@
         trial-balance (trial-balance/trial-balance->reported-account-balances
                        (get-in snap [:raw :trial-balance])
                        (:accounting-system snap)
-                       (:accounting-tenant snap))]
+                       (:accounting-tenant snap))
+        entries (snapshot->entries snap)]
     {:accounts accounts
      :reported-account-balances (:reported-account-balances trial-balance)
-     :exceptions (:exceptions trial-balance)}))
+     :entries (:entries entries)
+     :exceptions (vec (concat (:exceptions trial-balance)
+                              (:exceptions entries)))}))

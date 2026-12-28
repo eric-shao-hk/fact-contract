@@ -29,16 +29,29 @@
                 accounts))))
 
 (deftest fixture-trial-balance-normalizes-to-debit-positive-balances
-  (let [{:keys [accounts reported-account-balances exceptions]}
+  (let [{:keys [accounts reported-account-balances entries exceptions]}
         (adapter-snapshot/normalize-snapshot fixture)]
-    (is (empty? exceptions))
     (is (= 46 (count reported-account-balances)))
     (is (= 5281.52M (get reported-account-balances [:quickbooks tenant "84"])))
     (is (= 2101.00M (get reported-account-balances [:quickbooks tenant "35"])))
     (is (= -1602.67M (get reported-account-balances [:quickbooks tenant "33"])))
     (is (= -1477.50M (get reported-account-balances [:quickbooks tenant "45"])))
     (is (zero? (reduce + 0M (vals reported-account-balances))))
-    (is (every? #(contains? accounts %) (keys reported-account-balances)))))
+    (is (every? #(contains? accounts %) (keys reported-account-balances)))
+    (is (= 91 (count entries)))
+    (is (= [{:type :too-few-posting-lines
+             :gl-transaction-type "Payment"
+             :transaction-id "74"
+             :posting-count 0}]
+           exceptions))))
+
+(deftest snapshot-entries-come-from-general-ledger
+  (let [{:keys [entries exceptions]}
+        (adapter-snapshot/snapshot->entries fixture)]
+    (is (= 91 (count entries)))
+    (is (= 1 (count exceptions)))
+    (is (every? #(s/valid? ::domain/entry %) entries))
+    (is (every? #(:accepted? (domain/accept-entry %)) entries))))
 
 (deftest invalid-snapshot-is-rejected
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid QBO snapshot"
