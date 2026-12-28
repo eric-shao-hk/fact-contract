@@ -1,51 +1,14 @@
-(ns fact-contract.qbo.normalize
-  "Normalize QBO evidence snapshot views into core domain inputs.
+(ns fact-contract.qbo.adapter.trial-balance
+  "Normalize the QBO TrialBalance report view into core reported-account-balances.
 
-  This is adapter work, not inference: it converts one raw QBO view at a
-  time without deciding statement-figure account groupings or claims.
+  This is report-view adapter work, not inference: it does not decide which
+  accounts belong to a statement figure or what the expected population is.
 
-    Account master -> accounts
-    TrialBalance   -> reported-account-balances (debit-positive)
-
-  Report furniture such as the TrialBalance GrandTotal section row is not
-  an account and is ignored. Malformed rows, invalid amounts and duplicate
-  account keys are returned as explicit exceptions instead of being
-  silently dropped."
+  The report's GrandTotal section row is not an account and is ignored.
+  Malformed rows, invalid amounts and duplicate account keys are returned
+  as explicit exceptions instead of being silently dropped."
   (:require
-   [clojure.spec.alpha :as s]
-   [clojure.string :as string]
-   [fact-contract.domain :as domain]
-   [fact-contract.qbo.adapter :as adapter]
-   [fact-contract.qbo.snapshot :as snapshot]))
-
-(defn- blank? [value]
-  (or (nil? value)
-      (string/blank? (str value))))
-
-(defn- parse-money
-  "Parse a QBO money cell. Blank cells are zero; unparseable values are nil."
-  [value]
-  (if (blank? value)
-    0M
-    (try
-      (bigdec (string/trim (str value)))
-      (catch NumberFormatException _
-        nil))))
-
-(defn snapshot->accounts
-  "Normalize the snapshot's raw QBO Account master to core accounts, keyed
-  by ledger-account-key."
-  [snap]
-  (when-not (s/valid? ::snapshot/snapshot snap)
-    (throw (ex-info "Invalid QBO snapshot"
-                    {:type :invalid-snapshot})))
-  (let [accounts (adapter/accounts->domain
-                  (get-in snap [:raw :accounts :QueryResponse :Account])
-                  (:accounting-tenant snap))]
-    (when-not (s/valid? ::domain/accounts accounts)
-      (throw (ex-info "Invalid normalized accounts"
-                      {:type :invalid-accounts})))
-    accounts))
+   [fact-contract.qbo.adapter :as adapter]))
 
 (defn- parse-trial-balance-row
   [accounting-system accounting-tenant row-index row]
@@ -58,13 +21,13 @@
     (let [cells (vec (:ColData row))
           [account-cell debit-cell credit-cell] cells
           account-id (when (map? account-cell) (:id account-cell))
-          debit (parse-money (:value debit-cell))
-          credit (parse-money (:value credit-cell))
+          debit (adapter/parse-money (:value debit-cell))
+          credit (adapter/parse-money (:value credit-cell))
           reasons (cond-> []
                     (not= 3 (count cells))
                     (conj :unexpected-column-count)
 
-                    (blank? account-id)
+                    (adapter/blank-value? account-id)
                     (conj :missing-account-id)
 
                     (or (nil? debit) (nil? credit))
@@ -118,22 +81,3 @@
                        entries)]
     {:reported-account-balances balances
      :exceptions (vec (concat row-exceptions duplicate-exceptions))}))
-
-(defn normalize-snapshot
-  "Normalize the Account master and TrialBalance views of one snapshot.
-
-  Returns the core inputs plus any normalization exceptions. This does not
-  infer ledger-account-keys or expected-account-population; those remain
-  explicit claims supplied by management or later QBO inference."
-  [snap]
-  (when-not (s/valid? ::snapshot/snapshot snap)
-    (throw (ex-info "Invalid QBO snapshot"
-                    {:type :invalid-snapshot})))
-  (let [accounts (snapshot->accounts snap)
-        trial-balance (trial-balance->reported-account-balances
-                       (get-in snap [:raw :trial-balance])
-                       (:accounting-system snap)
-                       (:accounting-tenant snap))]
-    {:accounts accounts
-     :reported-account-balances (:reported-account-balances trial-balance)
-     :exceptions (:exceptions trial-balance)}))
