@@ -12,6 +12,13 @@
            :account-name "Accounts Receivable (A/R)"
            :account-type "Accounts Receivable"}})
 
+(def fsli-definitions
+  {"Trade receivables"
+   {:fsli "Trade receivables"
+    :classification :asset
+    :normal-balance :debit
+    :presentation-sign :positive}})
+
 (def gen-amount
   (gen/fmap bigdec (gen/choose 1 1000)))
 
@@ -50,6 +57,7 @@
 (defn- compose [figure entries total]
   (sf/compose-statement-figure
    {:statement-figure figure
+    :fsli-definitions fsli-definitions
     :ledger-account-keys #{ar-key}
     :accounts accounts
     :entries entries

@@ -16,6 +16,13 @@
               :account-name "Accounts Receivable - Other"
               :account-type "Accounts Receivable"}})
 
+(def fsli-definitions
+  {"Trade receivables"
+   {:fsli "Trade receivables"
+    :classification :asset
+    :normal-balance :debit
+    :presentation-sign :positive}})
+
 (def statement-figure
   {:accounting-system :quickbooks
    :accounting-tenant "sandbox"
@@ -78,6 +85,7 @@
   ([figure entries expected reported]
    (sf/compose-statement-figure
     (cond-> {:statement-figure figure
+             :fsli-definitions fsli-definitions
              :ledger-account-keys #{ar-key}
              :accounts accounts
              :entries entries}
@@ -94,6 +102,7 @@
     (is (= [:quickbooks "sandbox" :balance-sheet "Trade receivables" "2025-12-31"]
            (:statement-figure-key result)))
     (is (= 800M entries-total))
+    (is (= 800M (:presentation-entries-total result)))
     (is (= 1 (count account-compositions)))
     (is (= ar-key (:ledger-account-key composition)))
     (is (= 800M (:entries-balance composition)))
@@ -103,8 +112,10 @@
     (is (= 3 (count accounting-record-refs)))
     (is (= :pass (get-in checks [:tie-out :status])))
     (is (= 800M (get-in checks [:tie-out :entries-total])))
+    (is (= 800M (get-in checks [:tie-out :presentation-entries-total])))
     (is (= :pass (get-in checks [:footing :status])))
     (is (= 800M (get-in checks [:footing :reported-total])))
+    (is (= 800M (get-in checks [:footing :presentation-reported-total])))
     (is (= :pass (get-in checks [:completeness :status])))
     (is (= {} (:claims result)))
     (is (empty? exceptions))
@@ -172,6 +183,7 @@
   (let [result
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{ar-key other-key}
           :accounts accounts
           :entries entries
@@ -222,6 +234,7 @@
         {:keys [status exceptions]}
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{ar-key missing-key}
           :accounts accounts
           :entries entries})]
@@ -240,6 +253,7 @@
   (let [{:keys [status exceptions]}
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{}
           :accounts accounts
           :entries entries})]
@@ -250,6 +264,7 @@
   (let [result
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{ar-key}
           :accounts accounts
           :entries entries
@@ -264,6 +279,7 @@
         result
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{ar-key}
           :accounts accounts
           :entries entries
@@ -279,6 +295,7 @@
         result
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{ar-key}
           :accounts accounts
           :entries entries
@@ -300,6 +317,7 @@
         result
         (sf/compose-statement-figure
          {:statement-figure statement-figure
+          :fsli-definitions fsli-definitions
           :ledger-account-keys #{ar-key}
           :accounts accounts
           :entries entries
@@ -314,3 +332,91 @@
            (first (:exceptions result))))
     (is (= 2 (count (:exceptions result))))
     (is (= bad-claims (:claims result)))))
+
+(def ap-key [:quickbooks "sandbox" "33"])
+(def ap-account {:account-id "33"
+                 :account-name "Accounts Payable (A/P)"
+                 :account-type "Accounts Payable"})
+(def ap-fsli-definitions
+  {"Accounts Payable"
+   {:fsli "Accounts Payable"
+    :classification :liability
+    :normal-balance :credit
+    :presentation-sign :positive}})
+(def ap-figure
+  {:accounting-system :quickbooks
+   :accounting-tenant "sandbox"
+   :statement-type :balance-sheet
+   :fsli "Accounts Payable"
+   :as-of "2025-12-31"
+   :value 1602.67M})
+(def ap-entry
+  (entry "b1" :bill "2025-12-20" "6000" "33" 1602.67M))
+
+(deftest credit-normal-liability-composes-on-positive-presentation
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure ap-figure
+          :fsli-definitions ap-fsli-definitions
+          :ledger-account-keys #{ap-key}
+          :accounts {ap-key ap-account}
+          :entries [ap-entry]
+          :expected-account-population #{ap-key}
+          :reported-account-balances {ap-key -1602.67M}})
+        checks (:checks result)]
+    (is (= :composed (:status result)))
+    (is (= -1602.67M (:entries-total result)))
+    (is (= 1602.67M (:presentation-entries-total result)))
+    (is (= -1602.67M (get-in result [:account-compositions 0 :entries-balance])))
+    (is (= :pass (get-in checks [:tie-out :status])))
+    (is (= 1602.67M (get-in checks [:tie-out :presentation-entries-total])))
+    (is (= :pass (get-in checks [:footing :status])))
+    (is (= -1602.67M (get-in checks [:footing :reported-total])))
+    (is (= 1602.67M (get-in checks [:footing :presentation-reported-total])))))
+
+(deftest negative-presentation-sign-flips-displayed-value
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure (assoc ap-figure :value -1602.67M)
+          :fsli-definitions {"Accounts Payable"
+                             {:fsli "Accounts Payable"
+                              :classification :liability
+                              :normal-balance :credit
+                              :presentation-sign :negative}}
+          :ledger-account-keys #{ap-key}
+          :accounts {ap-key ap-account}
+          :entries [ap-entry]
+          :expected-account-population #{ap-key}
+          :reported-account-balances {ap-key -1602.67M}})]
+    (is (= :composed (:status result)))
+    (is (= -1602.67M (:presentation-entries-total result)))
+    (is (= :pass (get-in result [:checks :tie-out :status])))
+    (is (= :pass (get-in result [:checks :footing :status])))))
+
+(deftest missing-fsli-definition-is-exception
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure ap-figure
+          :fsli-definitions {}
+          :ledger-account-keys #{ap-key}
+          :accounts {ap-key ap-account}
+          :entries [ap-entry]})]
+    (is (= :exception (:status result)))
+    (is (= [{:type :missing-fsli-definition
+             :fsli "Accounts Payable"}]
+           (:exceptions result)))))
+
+(deftest invalid-fsli-definitions-is-exception
+  (let [result
+        (sf/compose-statement-figure
+         {:statement-figure statement-figure
+          :fsli-definitions {"Trade receivables"
+                             {:fsli "Trade receivables"
+                              :classification :asset
+                              :normal-balance :debit}}
+          :ledger-account-keys #{ar-key}
+          :accounts accounts
+          :entries entries})]
+    (is (= :exception (:status result)))
+    (is (= [{:type :invalid-fsli-definitions}]
+           (:exceptions result)))))

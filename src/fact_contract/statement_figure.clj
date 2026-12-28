@@ -8,6 +8,10 @@
     footing      sum of reported-account-balances vs statement-figure value
     completeness expected-account-population vs supplied account grouping
 
+  Ledger amounts stay debit-positive. tie-out and footing convert them to
+  the figure's presentation sign using the FSLI definition's normal-balance
+  and presentation-sign before comparing with the statement value.
+
   It does not infer which accounts belong to a figure: QBO inference lives
   in the QBO adapter and feeds this core operation; other systems may supply
   explicit groupings directly."
@@ -102,6 +106,7 @@
    :claims claims
    :account-compositions []
    :entries-total nil
+   :presentation-entries-total nil
    :checks {}
    :exceptions exceptions
    :accounting-record-refs []})
@@ -109,15 +114,27 @@
 ;; ==========
 ;; Checks
 
+(defn- presentation-total
+  "Convert a debit-positive ledger total to the figure's presented sign."
+  [{:keys [normal-balance presentation-sign]} debit-positive-total]
+  (let [normal-signed (if (= :debit normal-balance)
+                        debit-positive-total
+                        (- debit-positive-total))]
+    (if (= :positive presentation-sign)
+      normal-signed
+      (- normal-signed))))
+
 (defn- tie-out-check
-  [statement-figure entries-total]
-  {:check :tie-out
-   :status (if (= entries-total (:value statement-figure)) :pass :fail)
-   :statement-value (:value statement-figure)
-   :entries-total entries-total})
+  [statement-figure entries-total fsli-definition]
+  (let [presented (presentation-total fsli-definition entries-total)]
+    {:check :tie-out
+     :status (if (= presented (:value statement-figure)) :pass :fail)
+     :statement-value (:value statement-figure)
+     :entries-total entries-total
+     :presentation-entries-total presented}))
 
 (defn- footing-check
-  [statement-figure account-keys reported-account-balances]
+  [statement-figure account-keys reported-account-balances fsli-definition]
   (if (nil? reported-account-balances)
     {:check :footing
      :status :unknown
@@ -129,11 +146,13 @@
          :reason :reported-account-balances-missing-keys
          :missing-account-keys (vec (sort-by pr-str missing))}
         (let [reported-total (reduce + 0M
-                                     (map reported-account-balances account-keys))]
+                                     (map reported-account-balances account-keys))
+              presented (presentation-total fsli-definition reported-total)]
           {:check :footing
-           :status (if (= reported-total (:value statement-figure)) :pass :fail)
+           :status (if (= presented (:value statement-figure)) :pass :fail)
            :statement-value (:value statement-figure)
-           :reported-total reported-total})))))
+           :reported-total reported-total
+           :presentation-reported-total presented})))))
 
 (defn- completeness-check
   [account-keys expected-account-population]
@@ -161,6 +180,7 @@
 
   Input:
     :statement-figure              balance-sheet figure (see domain spec)
+    :fsli-definitions              FSLI definitions keyed by fslis
     :ledger-account-keys           explicit account grouping (set/seq)
     :accounts                      ledger accounts keyed by ledger-account-key
     :entries                       domain entries (manual + automatic)
@@ -168,18 +188,21 @@
     :reported-account-balances     optional seller-provided account balances
     :claims                        optional map of claim metadata by subject
 
-  Returns account compositions, entries-total, checks, exceptions,
-  accounting record refs and the supplied claims map. No account grouping
-  inference happens here; claims are echoed, not inferred or auto-filled.
+  Returns account compositions, entries-total, presentation-entries-total,
+  checks, exceptions, accounting record refs and the supplied claims map.
+  No account grouping inference happens here; claims are echoed, not inferred
+  or auto-filled.
 
   Status:
     :composed   no failed or unknown checks
     :unknown    no failed checks, but at least one optional check input missing
-    :exception  invalid input / missing account / failed check
+    :exception  invalid input / missing account / missing FSLI definition /
+                failed check
 
-  First-slice assumption: :value, reported balances and account-net all use
-  the same debit-positive sign convention."
-  [{:keys [statement-figure ledger-account-keys accounts entries
+  Ledger totals remain debit-positive in account-compositions, entries-total
+  and reported-total. tie-out and footing convert them to the figure's
+  presentation sign before comparing with the statement value."
+  [{:keys [statement-figure fsli-definitions ledger-account-keys accounts entries
            expected-account-population reported-account-balances claims]}]
   (let [account-keys (set ledger-account-keys)
         invalid (invalid-entries entries)
@@ -193,8 +216,17 @@
       (not (s/valid? ::domain/claims claims))
       (exception-result statement-figure claims [{:type :invalid-claims}])
 
+      (not (s/valid? ::domain/fsli-definitions fsli-definitions))
+      (exception-result statement-figure claims [{:type :invalid-fsli-definitions}])
+
+      (nil? (get fsli-definitions (:fsli statement-figure)))
+      (exception-result statement-figure claims
+                        [{:type :missing-fsli-definition
+                          :fsli (:fsli statement-figure)}])
+
       :else
       (let [figure-key (domain/statement-figure-key statement-figure)
+            fsli-definition (get fsli-definitions (:fsli statement-figure))
             scope-mismatches (vec (for [[subject claim]
                                       (sort-by (comp str key) claims)
                                       :when (not= figure-key (:claim-scope claim))]
@@ -225,9 +257,13 @@
                                              (compose-account accounts scoped k))
                                            ordered-keys)
                         entries-total (reduce + 0M (map :entries-balance compositions))
-                        tie-out (tie-out-check statement-figure entries-total)
+                        presentation-entries-total (presentation-total fsli-definition
+                                                                       entries-total)
+                        tie-out (tie-out-check statement-figure entries-total
+                                               fsli-definition)
                         footing (footing-check statement-figure account-keys
-                                               reported-account-balances)
+                                               reported-account-balances
+                                               fsli-definition)
                         completeness (completeness-check account-keys expected)
                         checks {:tie-out tie-out
                                 :footing footing
@@ -241,8 +277,10 @@
                      :statement-figure statement-figure
                      :statement-figure-key figure-key
                      :claims claims
+                     :fsli-definition fsli-definition
                      :account-compositions compositions
                      :entries-total entries-total
+                     :presentation-entries-total presentation-entries-total
                      :checks checks
                      :exceptions exceptions
                      :accounting-record-refs
