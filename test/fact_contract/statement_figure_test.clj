@@ -66,7 +66,7 @@
                   :amount amount}]})
 
 (def entries
-  [(entry "m1" :manual-or-adjusting-journal-entry "2025-12-15" "84" "4010" 700M)
+  [(entry "m1" :manual-journal-entry "2025-12-15" "84" "4010" 700M)
    (entry "i1" :invoice "2025-12-20" "84" "4010" 300M)
    (entry "p1" :payment "2025-12-28" "1000" "84" 200M)
    (entry "a1" :invoice "2026-01-02" "84" "4010" 50M)])
@@ -98,7 +98,7 @@
     (is (= ar-key (:ledger-account-key composition)))
     (is (= 800M (:entries-balance composition)))
     (is (= 3 (count postings)))
-    (is (= #{:manual-or-adjusting-journal-entry :invoice :payment}
+    (is (= #{:manual-journal-entry :invoice :payment}
            (set (map (comp :accounting-record-type :accounting-record-ref) postings))))
     (is (= 3 (count accounting-record-refs)))
     (is (= :pass (get-in checks [:tie-out :status])))

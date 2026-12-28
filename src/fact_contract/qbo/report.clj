@@ -55,7 +55,7 @@
    "Deposit" :deposit
    "InventoryAdjustment" :inventory-adjustment
    "Invoice" :invoice
-   "JournalEntry" :manual-or-adjusting-journal-entry
+   "JournalEntry" :manual-journal-entry
    "Payment" :payment
    "Purchase" :purchase
    "RefundReceipt" :refund-receipt

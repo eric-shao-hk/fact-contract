@@ -1,4 +1,4 @@
-(ns fact-contract.qbo.adapter.journal-entry
+(ns fact-contract.qbo.adapter.manual-journal-entry
   "Map QBO JournalEntry entities to normalized manual journal entries.
 
   QBO's JournalEntry entity represents manual or adjusting journal entries,
@@ -16,16 +16,16 @@
      :posting-type (adapter/posting-type->domain PostingType)
      :amount (bigdec Amount)}))
 
-(defn journal-entry->domain
+(defn raw->entry
   "Map one raw QBO JournalEntry map to our domain entry.
    accounting-tenant defaults to \"sandbox\" for sample data."
   ([raw-entry]
-   (journal-entry->domain raw-entry "sandbox"))
+   (raw->entry raw-entry "sandbox"))
   ([raw-entry accounting-tenant]
    (let [{:keys [Id TxnDate Line]} raw-entry]
      {:accounting-record-ref {:accounting-system qbo-schema/accounting-system
                               :accounting-tenant accounting-tenant
-                              :accounting-record-type :manual-or-adjusting-journal-entry
+                              :accounting-record-type :manual-journal-entry
                               :accounting-record-id (str Id)}
       :txn-date TxnDate
       :entry-lines (mapv line->domain Line)})))
