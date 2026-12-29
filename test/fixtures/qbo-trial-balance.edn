@@ -1,0 +1,24 @@
+{:snapshot-id "qbo-snapshot-2026-11-30"
+ :captured-at "2026-12-30T00:00:00Z"
+ :fixture/synthetic true
+ :realm-id "sandbox-realm"
+ :trial-balance
+ {:rows
+  [{:account-id "35"
+    :account-name "Checking"
+    :account-type "Bank"
+    :classification "Asset"
+    :debit "1200.00"
+    :credit "0.00"}
+   {:account-id "36"
+    :account-name "Savings"
+    :account-type "Bank"
+    :classification "Asset"
+    :debit "800.00"
+    :credit "0.00"}
+   {:account-id "40"
+    :account-name "Accounts Payable"
+    :account-type "Accounts Payable"
+    :classification "Liability"
+    :debit "0.00"
+    :credit "500.00"}]}}
