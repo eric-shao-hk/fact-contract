@@ -66,3 +66,9 @@
               :unknown []
               :exception (vec (get-in basis [:basis/finding :finding/evidence-refs] []))))]
     (collect (:claim-node/basis node))))
+
+(defn evidence-hashes
+  "Return the set of content hashes of terminal evidence references in a claim
+  node. This is the evidence version a check or review can bind to."
+  [node]
+  (set (map :evidence/content-hash (evidence-refs node))))
