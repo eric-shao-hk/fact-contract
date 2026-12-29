@@ -108,7 +108,8 @@ story end to end, then deepen it.
 +----------------------------v---------------------------------+
 | Core Semantics                                               |
 |  Claim / Basis / ClaimNode / EvidenceRef / Rule / Finding    |
-|  owner · scope · assertion · version · unknown / exception   |
+|  Scope / Review / EvidencePolicy / CheckResult               |
+|  owner · assertion · version · unknown / exception           |
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
@@ -138,10 +139,15 @@ story end to end, then deepen it.
 Namespace roots:
 
 - =fact-contract.core.claim= — core semantics, specs, constructors.
-- =fact-contract.core.drill= — structural drill-down traversal over claim
-  nodes.
-- =fact-contract.core.check= — rule evaluation returning an explicit
-  CheckResult (:passed / :failed / :unknown) and findings.
+- =fact-contract.core.scope= — structured scope and compatibility checks.
+- =fact-contract.core.drill= — structural drill-down and evidence-version
+  traversal over claim nodes.
+- =fact-contract.core.check= — rule evaluation returning CheckResult and
+  recursive CheckReport (:passed / :failed / :unknown).
+- =fact-contract.core.review= — advisor review conclusions and stale
+  detection.
+- =fact-contract.core.evidence= — evidence sufficiency policy shapes and
+  evaluation.
 - Future core operations: =fact-contract.core.proof-of-cash=, other checks.
 - Future accounting operations: =fact-contract.accounting.*=.
 - Future adapters: =fact-contract.adapters.qbo=,
@@ -214,18 +220,32 @@ A check is independent of structural drill status:
 
 #+begin_src text
 CheckResult
-  rule       Rule (id / version / params)
-  outcome    :passed / :failed / :unknown
-  findings   Finding[]   (when failed)
-  reason     keyword     (when unknown)
+  rule             Rule (id / version / params)
+  outcome          :passed / :failed / :unknown
+  claim-id         target claim id
+  claim-version    target claim version
+  evidence-version set of terminal evidence content hashes
+  findings         Finding[]   (when failed)
+  reason           keyword     (when unknown)
 #+end_src
+
+=check-tree= runs local checks across a claim node and its descendants and
+returns a =CheckReport=. The aggregate outcome is:
+
+- =:failed= if any check failed (a passing parent never hides a failing child)
+- =:unknown= if no check failed and at least one check is unknown
+- =:passed= if every check passed
+- =:no-checks= when the tree has no rule-bearing nodes
 
 A finding candidate carries:
 
+- id and lifecycle status (=:open= by default, then =:answered= /
+  =:dismissed= / =:confirmed=)
 - type and message
 - rule ID/version
 - at least one evidence reference (evidence path)
 - a question for management or the advisor
+- optional structured expected / actual / difference diagnostics
 
 The system only produces finding candidates; it does not automatically become
 a fraud conclusion. A passed check also does not mean the claim is externally
@@ -235,13 +255,50 @@ corroborated.
 
 A review binds:
 
-- claim / figure key
+- id
+- target claim id and claim version
 - reviewer
 - conclusion: =no-exception=, =exception=, =open-item=
-- reviewed evidence version
+- reviewed evidence hash set
+- reviewed-at
 
-When evidence changes, the review becomes =stale= rather than silently
-remaining current.
+=review-status= returns =:current=, =:stale=, or =:target-mismatch=. When the
+claim version or terminal evidence hashes change, the review becomes =:stale=
+rather than silently remaining current.
+
+** 5.6 Scope
+
+A scope describes what a claim is about:
+
+#+begin_src text
+Scope
+  entity (required)
+  tenant? / statement? / figure?
+  as-of (instant) OR from + to (period)
+  currency? / unit?
+#+end_src
+
+=scope/compatible?= compares identity fields while ignoring the figure label.
+=composition= / =comparison= checks return =:scope-mismatch= rather than
+combining different periods, entities, or currencies.
+
+** 5.7 Evidence sufficiency policy
+
+Evidence sufficiency is a data-driven policy:
+
+#+begin_src text
+EvidenceRequirement
+  assertion
+  allowed source tiers (:internal / :external / :independent)
+  minimum count
+
+EvidencePolicy
+  id / version / requirements (assertion -> requirement)
+#+end_src
+
+=check-sufficiency= returns a SufficiencyResult bound to policy, claim, and
+evidence versions: =:sufficient=, =:insufficient=, or =:unknown=. Policy checks
+are not hard-coded into claim semantics and never imply real-world truth.
 
 * 6. Source adapters
 

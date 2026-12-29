@@ -8,9 +8,12 @@ This is a narrative explanation of the claim-centered domain model. It
 corresponds to:
 
 - Blueprint: [[file:blueprint.org][blueprint.org]]
-- Code: =src/fact_contract/core/claim.clj=
-- Operations: =src/fact_contract/core/drill.clj=
-- Tests: =test/fact_contract/core/claim_test.clj=, =test/fact_contract/core/drill_test.clj=
+- Core semantics: =src/fact_contract/core/claim.clj=,
+  =src/fact_contract/core/scope.clj=
+- Core operations: =src/fact_contract/core/drill.clj=,
+  =src/fact_contract/core/check.clj=, =src/fact_contract/core/review.clj=,
+  =src/fact_contract/core/evidence.clj=
+- Tests: =test/fact_contract/core/*=
 
 The postscript records the corrections from the 2026-12-29 review by the DD
 advisory panel and the accounting perspective. The core claim model is
@@ -228,9 +231,11 @@ Claim / Basis / ClaimNode / EvidenceRef / Rule / Finding
 
 Drill-down is a core operation over those nodes. Rule checking is another core
 operation (fact-contract.core.check); it returns a separate CheckResult
-(:passed / :failed / :unknown) with findings. A rule check is not the same as
-structural support or real-world verification. Proof-of-cash will be another
-core operation. The adapter layer knows QBO fields or Plaid fields; the core
+(:passed / :failed / :unknown) with findings, claim/evidence versions, and a
+CheckReport for whole trees. Scope, Review, and EvidencePolicy are core
+semantics/operations as well. A rule check is not the same as structural
+support or real-world verification. Proof-of-cash will be another core
+operation. The adapter layer knows QBO fields or Plaid fields; the core
 semantics does not.
 
 QBO will be only an adapter that translates QBO reports and GL into
