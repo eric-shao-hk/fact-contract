@@ -114,24 +114,39 @@
   (s/and (s/keys :req [:rule/id :rule/version] :opt [:rule/params])
          (fn [m] (every? #{:rule/id :rule/version :rule/params} (keys m)))))
 
+(s/def :finding/id (s/and string? not-empty))
 (s/def :finding/type keyword?)
 (s/def :finding/message (s/and string? not-empty))
 (s/def :finding/rule ::rule)
 (s/def :finding/question (s/and string? not-empty))
 (s/def :finding/evidence-refs (s/coll-of ::evidence-ref :kind vector? :min-count 1))
+(s/def :finding/status #{:open :answered :dismissed :confirmed})
+(s/def :finding/expected any?)
+(s/def :finding/actual any?)
+(s/def :finding/difference any?)
 
 (s/def ::finding
-  (s/and (s/keys :req [:finding/type
+  (s/and (s/keys :req [:finding/id
+                       :finding/type
                        :finding/message
                        :finding/rule
                        :finding/question
-                       :finding/evidence-refs])
+                       :finding/evidence-refs
+                       :finding/status]
+                 :opt [:finding/expected
+                       :finding/actual
+                       :finding/difference])
          (fn [m]
-           (every? #{:finding/type
+           (every? #{:finding/id
+                     :finding/type
                      :finding/message
                      :finding/rule
                      :finding/question
-                     :finding/evidence-refs}
+                     :finding/evidence-refs
+                     :finding/status
+                     :finding/expected
+                     :finding/actual
+                     :finding/difference}
                    (keys m)))))
 
 ;; ==========
@@ -275,16 +290,22 @@
   "Build a finding candidate for an exception basis or a failed check.
 
   A finding must identify the failed rule, ask a question, and preserve at
-  least one evidence reference so an advisor can follow the path."
-  [{:keys [type message rule question evidence-refs]}]
-  (ensure-valid!
-   ::finding
-   {:finding/type type
-    :finding/message message
-    :finding/rule rule
-    :finding/question question
-    :finding/evidence-refs (vec evidence-refs)}
-   "finding"))
+  least one evidence reference so an advisor can follow the path. :status
+  defaults to :open; expected/actual/difference are optional structured
+  diagnostics."
+  [{:keys [id type message rule question evidence-refs status
+           expected actual difference]}]
+  (let [finding-map (cond-> {:finding/id id
+                             :finding/type type
+                             :finding/message message
+                             :finding/rule rule
+                             :finding/question question
+                             :finding/evidence-refs (vec evidence-refs)
+                             :finding/status (or status :open)}
+                      (some? expected) (assoc :finding/expected expected)
+                      (some? actual) (assoc :finding/actual actual)
+                      (some? difference) (assoc :finding/difference difference))]
+    (ensure-valid! ::finding finding-map "finding")))
 
 (defn- node
   [claim basis]

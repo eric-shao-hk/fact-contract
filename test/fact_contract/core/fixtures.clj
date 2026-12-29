@@ -43,7 +43,8 @@
 
 (def finding
   (claim/finding
-   {:type :mismatch
+   {:id "finding-gl-1"
+    :type :mismatch
     :message "GL total does not match reported figure"
     :rule rule
     :question "Why does the GL total not match the reported figure?"

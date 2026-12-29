@@ -150,17 +150,27 @@
   (let [rule (get-in node [:claim-node/basis :basis/rule])]
     (unknown-result node rule :missing-rule-evaluator)))
 
+(defn- finding-id
+  [node rule type]
+  (str (get-in node [:claim-node/claim :claim/id])
+       "|" (:rule/id rule)
+       "|" (:rule/version rule)
+       "|" (name type)))
+
 (defn- failing-result
-  [node rule type message question]
+  [node rule type message question details]
   (let [evidence-refs (drill/evidence-refs node)]
     (if (seq evidence-refs)
       (failed-result node
                      rule
-                     [(claim/finding {:type type
-                                      :message message
-                                      :rule rule
-                                      :question question
-                                      :evidence-refs evidence-refs})])
+                     [(claim/finding
+                       (merge {:id (finding-id node rule type)
+                               :type type
+                               :message message
+                               :rule rule
+                               :question question
+                               :evidence-refs evidence-refs}
+                              details))])
       (unknown-result node rule :missing-evidence-refs))))
 
 (defmethod evaluate-rule [:composed :composition/sum "rule-v1"]
@@ -182,7 +192,10 @@
            :mismatch
            (str "Claim value " actual
                 " does not equal composed value " expected ".")
-           "Why does the reported value differ from the value composed from its children?"))))))
+           "Why does the reported value differ from the value composed from its children?"
+           {:expected expected
+            :actual actual
+            :difference (- actual expected)}))))))
 
 (defmethod evaluate-rule [:compared :comparison/difference "rule-v1"]
   [node]
@@ -205,7 +218,10 @@
            :mismatch
            (str "Claim value " actual
                 " does not equal left minus right (" expected ").")
-           "Why does the reported difference differ from left minus right?"))))))
+           "Why does the reported difference differ from left minus right?"
+           {:expected expected
+            :actual actual
+            :difference (- actual expected)}))))))
 
 ;; ==========
 ;; Public check operation

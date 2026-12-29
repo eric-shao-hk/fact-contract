@@ -102,17 +102,39 @@
 
 (deftest finding-requires-rule-question-and-evidence
   (let [r (fx/ev-ref "gl-1")
-        base {:type :mismatch
+        base {:id "finding-1"
+              :type :mismatch
               :message "GL total does not match reported figure"
               :rule fx/rule
               :question "Why does the GL total not match the reported figure?"
               :evidence-refs [r]}]
     (is (s/valid? ::claim/finding (claim/finding base)))
-    (doseq [k [:rule :question :evidence-refs]]
+    (is (= :open (:finding/status (claim/finding base))))
+    (doseq [k [:id :rule :question :evidence-refs]]
       (is (thrown? clojure.lang.ExceptionInfo
                    (claim/finding (dissoc base k)))))
     (is (thrown? clojure.lang.ExceptionInfo
-                 (claim/finding (assoc base :evidence-refs []))))))
+                 (claim/finding (assoc base :evidence-refs []))))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (claim/finding (assoc base :status :invalid))))))
+
+(deftest finding-carries-structured-diagnostics
+  (let [f (claim/finding
+           {:id "finding-2"
+            :type :mismatch
+            :message "Cash does not equal checking plus savings"
+            :rule fx/rule
+            :question "Why does Cash differ from the sum of its accounts?"
+            :evidence-refs [(fx/ev-ref "gl-1")]
+            :status :answered
+            :expected 2901.00M
+            :actual 9999.00M
+            :difference 7098.00M})]
+    (is (s/valid? ::claim/finding f))
+    (is (= :answered (:finding/status f)))
+    (is (= 2901.00M (:finding/expected f)))
+    (is (= 9999.00M (:finding/actual f)))
+    (is (= 7098.00M (:finding/difference f)))))
 
 (deftest unknown-and-exception-constructors
   (let [unknown (claim/unknown-node (fx/make-claim "mapping" nil) :missing-mapping)

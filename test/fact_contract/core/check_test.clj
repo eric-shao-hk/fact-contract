@@ -52,9 +52,14 @@
     (is (s/valid? ::check/check-result result))
     (is (check/failed? result))
     (is (= :failed (:check/outcome result)))
+    (is (= "cash|:composition/sum|rule-v1|mismatch" (:finding/id finding)))
+    (is (= :open (:finding/status finding)))
     (is (= :mismatch (:finding/type finding)))
     (is (= fx/rule (:finding/rule finding)))
     (is (string? (:finding/question finding)))
+    (is (= 2901.00M (:finding/expected finding)))
+    (is (= 9999.00M (:finding/actual finding)))
+    (is (= 7098.00M (:finding/difference finding)))
     (is (= #{"checking-gl" "savings-gl"}
            (set (map :evidence/record-id (:finding/evidence-refs finding)))))))
 
@@ -70,6 +75,9 @@
     (is (check/failed? result))
     (is (= :mismatch (:finding/type finding)))
     (is (= fx/difference-rule (:finding/rule finding)))
+    (is (= 100.00M (:finding/expected finding)))
+    (is (= 0M (:finding/actual finding)))
+    (is (= -100.00M (:finding/difference finding)))
     (is (= #{"ledger-35" "bank-acct"}
            (set (map :evidence/record-id (:finding/evidence-refs finding)))))))
 
