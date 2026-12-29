@@ -80,6 +80,25 @@
         :failed ::failed-result
         :unknown ::unknown-result))
 
+(s/def :check-report/claim-id (s/and string? not-empty))
+(s/def :check-report/claim-version (s/and string? not-empty))
+(s/def :check-report/evidence-version
+  (s/coll-of (s/and string? not-empty) :kind set?))
+(s/def :check-report/outcome #{:passed :failed :unknown :no-checks})
+(s/def :check-report/results (s/coll-of ::check-result :kind vector?))
+
+(s/def ::check-report
+  (s/and (s/keys :req [:check-report/claim-id
+                       :check-report/claim-version
+                       :check-report/evidence-version
+                       :check-report/outcome
+                       :check-report/results])
+         (exact-keys? #{:check-report/claim-id
+                        :check-report/claim-version
+                        :check-report/evidence-version
+                        :check-report/outcome
+                        :check-report/results})))
+
 ;; ==========
 ;; Boundary validation
 
@@ -100,6 +119,15 @@
                      :value result
                      :explain (s/explain-data ::check-result result)})))
   result)
+
+(defn- ensure-report!
+  [report]
+  (when-not (s/valid? ::check-report report)
+    (throw (ex-info "Invalid check report"
+                    {:spec ::check-report
+                     :value report
+                     :explain (s/explain-data ::check-report report)})))
+  report)
 
 ;; ==========
 ;; Check result constructors
@@ -287,3 +315,33 @@
 (defn unknown?
   [result]
   (= :unknown (:check/outcome result)))
+
+(defn- report-outcome
+  [results]
+  (cond
+    (empty? results) :no-checks
+    (some failed? results) :failed
+    (some unknown? results) :unknown
+    :else :passed))
+
+(defn check-tree
+  "Run local rule checks across all rule-bearing nodes in a claim tree and
+  return a CheckReport.
+
+  A parent check passing does not hide a child check failure: the report
+  outcome is :failed if any result failed, :unknown if any result is unknown,
+  :passed if every check passed, or :no-checks when the tree has no rule-bearing
+  nodes."
+  [node]
+  (ensure-valid-node! node)
+  (letfn [(collect [n]
+            (vec (concat (when (checkable? n) [(check n)])
+                         (mapcat collect (child-nodes n)))))]
+    (let [results (collect node)
+          claim (:claim-node/claim node)
+          report {:check-report/claim-id (:claim/id claim)
+                  :check-report/claim-version (:claim/version claim)
+                  :check-report/evidence-version (drill/evidence-hashes node)
+                  :check-report/outcome (report-outcome results)
+                  :check-report/results results}]
+      (ensure-report! report))))

@@ -174,3 +174,40 @@
 (deftest checkable-nodes-are-composed-and-compared
   (is (check/checkable? (composed-cash 2901.00M)))
   (is (check/checkable? (compared-cash 2901.00M 2901.00M 0M))))
+
+(deftest check-tree-reports-passing-composed-check
+  (let [report (check/check-tree (composed-cash 2901.00M))]
+    (is (s/valid? ::check/check-report report))
+    (is (= :passed (:check-report/outcome report)))
+    (is (= 1 (count (:check-report/results report))))
+    (is (= "cash" (:check-report/claim-id report)))))
+
+(deftest check-tree-does-not-hide-child-check-failure
+  (let [a (claim/evidenced-node (fx/make-claim "a" 100M) [(fx/ev-ref "a-gl")])
+        b (claim/evidenced-node (fx/make-claim "b" 100M) [(fx/ev-ref "b-gl")])
+        bad-child (claim/composed-node (fx/make-claim "subtotal" 999M)
+                                       fx/rule
+                                       [a b])
+        parent (claim/composed-node (fx/make-claim "total" 999M)
+                                    fx/rule
+                                    [bad-child])
+        report (check/check-tree parent)]
+    (is (s/valid? ::check/check-report report))
+    (is (= :failed (:check-report/outcome report)))
+    (is (= 2 (count (:check-report/results report))))
+    (is (some #(= :passed (:check/outcome %)) (:check-report/results report)))
+    (is (some #(= :failed (:check/outcome %)) (:check-report/results report)))))
+
+(deftest check-tree-reports-unknown-and-no-checks
+  (let [leaf (claim/evidenced-node (fx/make-claim "cash" 10M)
+                                   [(fx/ev-ref "cash-gl")])]
+    (is (= :no-checks (:check-report/outcome (check/check-tree leaf)))))
+  (let [a (claim/evidenced-node (fx/make-claim "a" 100M) [(fx/ev-ref "a-gl")])
+        b (claim/unknown-node (fx/make-claim "b" nil) :missing-gl)
+        node (claim/composed-node (fx/make-claim "total" 100M) fx/rule [a b])
+        report (check/check-tree node)]
+    (is (= :unknown (:check-report/outcome report)))
+    (is (every? #(check/unknown? %) (:check-report/results report)))))
+
+(deftest check-tree-rejects-invalid-node
+  (is (thrown? clojure.lang.ExceptionInfo (check/check-tree {}))))
