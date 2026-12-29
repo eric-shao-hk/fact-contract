@@ -15,7 +15,10 @@ corresponds to:
   =src/fact_contract/core/evidence.clj=
 - Accounting operations: =src/fact_contract/accounting/roll_forward.clj=,
   =src/fact_contract/accounting/proof_of_cash.clj=
-- Tests: =test/fact_contract/core/*=, =test/fact_contract/accounting/*=
+- Pure adapters: =src/fact_contract/adapters/evidence.clj=,
+  =src/fact_contract/adapters/qbo.clj=, =src/fact_contract/adapters/plaid.clj=
+- Tests: =test/fact_contract/core/*=, =test/fact_contract/accounting/*=,
+  =test/fact_contract/adapters/*=
 
 The postscript records the corrections from the 2026-12-29 review by the DD
 advisory panel and the accounting perspective. The core claim model is

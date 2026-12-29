@@ -154,8 +154,14 @@ Namespace roots:
   explicit reconciling-items bridge from book closing to bank closing.
 - Future accounting operations: account composition, revenue cutoff, other
   reconciliation rules.
-- Future adapters: =fact-contract.adapters.qbo=,
-  =fact-contract.adapters.plaid=, and fixture adapters.
+- =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
+  builder for raw records.
+- =fact-contract.adapters.qbo= — pure QBO TrialBalance row to account-balance
+  ClaimNode transformation (no HTTP yet).
+- =fact-contract.adapters.plaid= — pure Plaid account row to balance ClaimNode
+  transformation (no Link/HTTP yet).
+- Future runtime adapters: QBO client/token store, Plaid client/transactions,
+  fixture adapters, and the Integrant system layer.
 
 * 5. Core domain model (conceptual)
 
@@ -327,6 +333,19 @@ proof-of-cash
   produce finding candidates rather than silent adjustments.
 
 * 6. Source adapters
+
+** 6.0 Pure adapter slice (implemented)
+
+The adapter layer currently contains pure transformations plus deterministic
+evidence helpers:
+
+- raw snapshot + explicit scope + claim context -> core ClaimNode
+- raw row -> EvidenceRef with captured-at, snapshot id, and content hash
+- QBO TrialBalance: debit-positive balance = debit - credit; internal tier
+- Plaid account: current or available balance; external tier
+- fixtures are synthetic EDN snapshots in =test/fixtures/=
+- no HTTP, OAuth, Plaid Link, token store, or Integrant runtime yet
+
 
 ** 6.1 QBO adapter
 
