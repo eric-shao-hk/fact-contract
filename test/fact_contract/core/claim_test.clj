@@ -68,7 +68,19 @@
                    (claim/evidence-ref
                     {:source :bank
                      :record-type :bank-transaction
-                     :record-id "stmt-line-1"}))))))
+                     :record-id "stmt-line-1"})))))
+  (testing "snapshot identity is required"
+    (let [base {:source :fixture
+                :source-tier :internal
+                :record-type :source-record
+                :record-id "42"
+                :captured-at "2026-12-29T00:00:00Z"
+                :content-hash "hash-42"}]
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (claim/evidence-ref (dissoc base :captured-at))))
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (claim/evidence-ref (dissoc base :content-hash))))
+      (is (s/valid? ::claim/evidence-ref (claim/evidence-ref base))))))
 
 (deftest evidenced-node-shape
   (let [n (claim/evidenced-node (fx/make-claim "cash" 2901.00M) [(fx/ev-ref "cash-line")])]

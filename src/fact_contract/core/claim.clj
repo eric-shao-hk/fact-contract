@@ -90,10 +90,10 @@
   (s/and (s/keys :req [:evidence/source
                        :evidence/source-tier
                        :evidence/record-type
-                       :evidence/record-id]
-                 :opt [:evidence/locator
+                       :evidence/record-id
                        :evidence/captured-at
-                       :evidence/content-hash])
+                       :evidence/content-hash]
+                 :opt [:evidence/locator])
          (fn [m]
            (every? #(contains? #{:evidence/source
                                  :evidence/source-tier
@@ -248,6 +248,8 @@
   "Build an evidence reference. :source is open (e.g. :ledger, :bank, :fixture);
   :source-tier records where the evidence comes from (:internal, :external, or
   :independent); :record-type/:record-id identify the source record.
+  :captured-at and :content-hash are required snapshot identity so a review or
+  check can bind to the evidence version it saw.
 
   The tier describes provenance, not a universal sufficiency guarantee: a
   ledger row is internal bookkeeping evidence, not proof that an economic event
@@ -256,10 +258,10 @@
   (let [ref (cond-> {:evidence/source source
                      :evidence/source-tier source-tier
                      :evidence/record-type record-type
-                     :evidence/record-id record-id}
-              (some? locator) (assoc :evidence/locator locator)
-              (some? captured-at) (assoc :evidence/captured-at captured-at)
-              (some? content-hash) (assoc :evidence/content-hash content-hash))]
+                     :evidence/record-id record-id
+                     :evidence/captured-at captured-at
+                     :evidence/content-hash content-hash}
+              (some? locator) (assoc :evidence/locator locator))]
     (ensure-valid! ::evidence-ref ref "evidence-ref")))
 
 (defn rule
