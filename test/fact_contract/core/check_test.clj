@@ -33,7 +33,18 @@
     (is (check/passed? result))
     (is (not (check/failed? result)))
     (is (not (check/unknown? result)))
-    (is (= :passed (:check/outcome result)))))
+    (is (= :passed (:check/outcome result)))
+    (is (= "cash" (:check/claim-id result)))
+    (is (= "2026-11" (:check/claim-version result)))
+    (is (= #{"hash-checking-gl" "hash-savings-gl"}
+           (:check/evidence-version result)))))
+
+(deftest check-result-binds-compared-evidence-version
+  (let [result (check/check (compared-cash 2901.00M 2901.00M 0M))]
+    (is (= "proof-of-cash" (:check/claim-id result)))
+    (is (= "2026-11" (:check/claim-version result)))
+    (is (= #{"hash-ledger-35" "hash-bank-acct"}
+           (:check/evidence-version result)))))
 
 (deftest composed-sum-check-fails-with-finding
   (let [result (check/check (composed-cash 9999.00M))

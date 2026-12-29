@@ -25,23 +25,54 @@
 
 (s/def :check/rule ::claim/rule)
 (s/def :check/outcome #{:passed :failed :unknown})
+(s/def :check/claim-id (s/and string? not-empty))
+(s/def :check/claim-version (s/and string? not-empty))
+(s/def :check/evidence-version (s/coll-of (s/and string? not-empty) :kind set?))
 (s/def :check/findings (s/coll-of ::claim/finding :kind vector? :min-count 1))
 (s/def :check/reason keyword?)
 
 (s/def ::passed-result
-  (s/and (s/keys :req [:check/rule :check/outcome])
+  (s/and (s/keys :req [:check/rule
+                       :check/outcome
+                       :check/claim-id
+                       :check/claim-version
+                       :check/evidence-version])
          (fn [m] (= :passed (:check/outcome m)))
-         (exact-keys? #{:check/rule :check/outcome})))
+         (exact-keys? #{:check/rule
+                        :check/outcome
+                        :check/claim-id
+                        :check/claim-version
+                        :check/evidence-version})))
 
 (s/def ::failed-result
-  (s/and (s/keys :req [:check/rule :check/outcome :check/findings])
+  (s/and (s/keys :req [:check/rule
+                       :check/outcome
+                       :check/claim-id
+                       :check/claim-version
+                       :check/evidence-version
+                       :check/findings])
          (fn [m] (= :failed (:check/outcome m)))
-         (exact-keys? #{:check/rule :check/outcome :check/findings})))
+         (exact-keys? #{:check/rule
+                        :check/outcome
+                        :check/claim-id
+                        :check/claim-version
+                        :check/evidence-version
+                        :check/findings})))
 
 (s/def ::unknown-result
-  (s/and (s/keys :req [:check/rule :check/outcome :check/reason])
+  (s/and (s/keys :req [:check/rule
+                       :check/outcome
+                       :check/claim-id
+                       :check/claim-version
+                       :check/evidence-version
+                       :check/reason])
          (fn [m] (= :unknown (:check/outcome m)))
-         (exact-keys? #{:check/rule :check/outcome :check/reason})))
+         (exact-keys? #{:check/rule
+                        :check/outcome
+                        :check/claim-id
+                        :check/claim-version
+                        :check/evidence-version
+                        :check/reason})))
 
 (s/def ::check-result
   (s/or :passed ::passed-result
@@ -72,22 +103,30 @@
 ;; ==========
 ;; Check result constructors
 
+(defn- result-base
+  [node rule]
+  (let [claim (:claim-node/claim node)]
+    {:check/rule rule
+     :check/claim-id (:claim/id claim)
+     :check/claim-version (:claim/version claim)
+     :check/evidence-version (drill/evidence-hashes node)}))
+
 (defn- passed-result
-  [rule]
-  (ensure-result! {:check/rule rule
-                   :check/outcome :passed}))
+  [node rule]
+  (ensure-result! (assoc (result-base node rule)
+                         :check/outcome :passed)))
 
 (defn- failed-result
-  [rule findings]
-  (ensure-result! {:check/rule rule
-                   :check/outcome :failed
-                   :check/findings (vec findings)}))
+  [node rule findings]
+  (ensure-result! (assoc (result-base node rule)
+                         :check/outcome :failed
+                         :check/findings (vec findings))))
 
 (defn- unknown-result
-  [rule reason]
-  (ensure-result! {:check/rule rule
-                   :check/outcome :unknown
-                   :check/reason reason}))
+  [node rule reason]
+  (ensure-result! (assoc (result-base node rule)
+                         :check/outcome :unknown
+                         :check/reason reason)))
 
 ;; ==========
 ;; Rule evaluation
@@ -108,19 +147,20 @@
 (defmethod evaluate-rule :default
   [node]
   (let [rule (get-in node [:claim-node/basis :basis/rule])]
-    (unknown-result rule :missing-rule-evaluator)))
+    (unknown-result node rule :missing-rule-evaluator)))
 
 (defn- failing-result
   [node rule type message question]
   (let [evidence-refs (drill/evidence-refs node)]
     (if (seq evidence-refs)
-      (failed-result rule
+      (failed-result node
+                     rule
                      [(claim/finding {:type type
                                       :message message
                                       :rule rule
                                       :question question
                                       :evidence-refs evidence-refs})])
-      (unknown-result rule :missing-evidence-refs))))
+      (unknown-result node rule :missing-evidence-refs))))
 
 (defmethod evaluate-rule [:composed :composition/sum "rule-v1"]
   [node]
@@ -129,12 +169,12 @@
         values (mapv #(get-in % [:claim-node/claim :claim/value]) children)
         actual (get-in node [:claim-node/claim :claim/value])]
     (cond
-      (not-every? number? values) (unknown-result rule :non-numeric-child-value)
-      (not (number? actual)) (unknown-result rule :non-numeric-claim-value)
+      (not-every? number? values) (unknown-result node rule :non-numeric-child-value)
+      (not (number? actual)) (unknown-result node rule :non-numeric-claim-value)
       :else
       (let [expected (apply + values)]
         (if (== expected actual)
-          (passed-result rule)
+          (passed-result node rule)
           (failing-result
            node
            rule
@@ -151,13 +191,13 @@
         right-value (get-in basis [:basis/right :claim-node/claim :claim/value])
         actual (get-in node [:claim-node/claim :claim/value])]
     (cond
-      (not (number? left-value)) (unknown-result rule :non-numeric-left-value)
-      (not (number? right-value)) (unknown-result rule :non-numeric-right-value)
-      (not (number? actual)) (unknown-result rule :non-numeric-claim-value)
+      (not (number? left-value)) (unknown-result node rule :non-numeric-left-value)
+      (not (number? right-value)) (unknown-result node rule :non-numeric-right-value)
+      (not (number? actual)) (unknown-result node rule :non-numeric-claim-value)
       :else
       (let [expected (- left-value right-value)]
         (if (== expected actual)
-          (passed-result rule)
+          (passed-result node rule)
           (failing-result
            node
            rule
@@ -191,7 +231,8 @@
         structural-status (drill/status node)]
     (if (= :supported structural-status)
       (evaluate-rule node)
-      (unknown-result rule
+      (unknown-result node
+                      rule
                       (if (= :exception structural-status)
                         :child-exception
                         :child-unknown)))))
