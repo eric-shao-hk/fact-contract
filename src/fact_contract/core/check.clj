@@ -13,7 +13,8 @@
   (:require
    [clojure.spec.alpha :as s]
    [fact-contract.core.claim :as claim]
-   [fact-contract.core.drill :as drill]))
+   [fact-contract.core.drill :as drill]
+   [fact-contract.core.scope :as scope]))
 
 ;; ==========
 ;; Check result specs
@@ -209,6 +210,22 @@
 ;; ==========
 ;; Public check operation
 
+(defn- child-nodes
+  [node]
+  (let [basis (:claim-node/basis node)]
+    (case (:basis/kind basis)
+      :composed (:basis/children basis)
+      :compared [(:basis/left basis) (:basis/right basis)]
+      [])))
+
+(defn- children-scope-compatible?
+  [node]
+  (let [parent-scope (get-in node [:claim-node/claim :claim/scope])]
+    (every? #(scope/compatible?
+              parent-scope
+              (get-in % [:claim-node/claim :claim/scope]))
+            (child-nodes node))))
+
 (defn checkable?
   "Return true when the node carries a rule that can be checked. Only composed
   and compared nodes carry rules."
@@ -229,13 +246,19 @@
                     {:basis-kind (claim/basis-kind node)})))
   (let [rule (get-in node [:claim-node/basis :basis/rule])
         structural-status (drill/status node)]
-    (if (= :supported structural-status)
-      (evaluate-rule node)
+    (cond
+      (not= :supported structural-status)
       (unknown-result node
                       rule
                       (if (= :exception structural-status)
                         :child-exception
-                        :child-unknown)))))
+                        :child-unknown))
+
+      (not (children-scope-compatible? node))
+      (unknown-result node rule :scope-mismatch)
+
+      :else
+      (evaluate-rule node))))
 
 (defn passed?
   [result]

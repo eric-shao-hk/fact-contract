@@ -10,7 +10,9 @@
   over claim nodes lives in fact-contract.core.drill; rule execution and
   CheckResult live in fact-contract.core.check. There is no QuickBooks or
   Plaid vocabulary here."
-  (:require [clojure.spec.alpha :as s]))
+  (:require
+   [clojure.spec.alpha :as s]
+   [fact-contract.core.scope :as scope]))
 
 ;; ==========
 ;; Primitive specs
@@ -43,11 +45,7 @@
     :rights-and-obligations
     :presentation})
 
-(s/def :claim/scope
-  (s/and map?
-         seq
-         #(every? keyword? (keys %))
-         #(every? some? (vals %))))
+(s/def :claim/scope ::scope/scope)
 
 (s/def :claim/provenance keyword?)
 (s/def :claim/version (s/and string? not-empty))

@@ -2,10 +2,10 @@
   (:require [fact-contract.core.claim :as claim]))
 
 (def scope
-  {:entity "sandbox"
-   :statement :balance-sheet
-   :figure "Cash"
-   :as-of "2026-11-30"})
+  {:scope/entity "sandbox"
+   :scope/statement :balance-sheet
+   :scope/figure "Cash"
+   :scope/as-of "2026-11-30"})
 
 (defn make-claim
   ([id value] (make-claim id value scope :recorded-composition))

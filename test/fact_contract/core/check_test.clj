@@ -122,6 +122,40 @@
     (is (check/unknown? result))
     (is (= :non-numeric-child-value (:check/reason result)))))
 
+(deftest check-returns-unknown-on-composed-scope-mismatch
+  (let [checking (claim/evidenced-node
+                  (fx/make-claim "checking" 2101.00M
+                                 (assoc fx/scope :scope/as-of "2026-10-31"))
+                  [(fx/ev-ref "checking-gl")])
+        savings (claim/evidenced-node (fx/make-claim "savings" 800.00M)
+                                      [(fx/ev-ref "savings-gl")])
+        node (claim/composed-node (fx/make-claim "cash" 2901.00M)
+                                  fx/rule
+                                  [checking savings])
+        result (check/check node)]
+    (is (s/valid? ::check/check-result result))
+    (is (check/unknown? result))
+    (is (= :scope-mismatch (:check/reason result)))))
+
+(deftest check-returns-unknown-on-compared-scope-mismatch
+  (let [parent-scope (assoc fx/scope :scope/currency :USD)
+        ledger (claim/evidenced-node
+                (fx/make-claim "ledger-cash" 2901.00M parent-scope)
+                [(fx/ev-ref "ledger-35")])
+        bank (claim/evidenced-node
+              (fx/make-claim "bank-cash" 2901.00M
+                             (assoc fx/scope :scope/currency :EUR))
+              [(fx/ev-ref "bank-acct")])
+        node (claim/compared-node
+              (fx/make-claim "proof-of-cash" 0M parent-scope)
+              fx/difference-rule
+              ledger
+              bank)
+        result (check/check node)]
+    (is (s/valid? ::check/check-result result))
+    (is (check/unknown? result))
+    (is (= :scope-mismatch (:check/reason result)))))
+
 (deftest check-rejects-non-checkable-or-invalid-node
   (let [leaf (claim/evidenced-node (fx/make-claim "cash" 10M)
                                    [(fx/ev-ref "cash-gl")])]
