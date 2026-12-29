@@ -130,7 +130,7 @@
   report)
 
 ;; ==========
-;; Check result constructors
+;; Rule evaluator API
 
 (defn- result-base
   [node rule]
@@ -140,18 +140,22 @@
      :check/claim-version (:claim/version claim)
      :check/evidence-version (drill/evidence-hashes node)}))
 
-(defn- passed-result
+(defn passed-result
+  "Rule evaluator API: build a passed CheckResult bound to node and rule."
   [node rule]
   (ensure-result! (assoc (result-base node rule)
                          :check/outcome :passed)))
 
-(defn- failed-result
+(defn failed-result
+  "Rule evaluator API: build a failed CheckResult with findings bound to node
+  and rule."
   [node rule findings]
   (ensure-result! (assoc (result-base node rule)
                          :check/outcome :failed
                          :check/findings (vec findings))))
 
-(defn- unknown-result
+(defn unknown-result
+  "Rule evaluator API: build an unknown CheckResult bound to node and rule."
   [node rule reason]
   (ensure-result! (assoc (result-base node rule)
                          :check/outcome :unknown
@@ -185,7 +189,10 @@
        "|" (:rule/version rule)
        "|" (name type)))
 
-(defn- failing-result
+(defn failing-result
+  "Rule evaluator API: build a failed CheckResult with one finding carrying
+  rule, question, evidence refs, and optional structured details. If the node
+  has no terminal evidence refs, return :unknown :missing-evidence-refs."
   [node rule type message question details]
   (let [evidence-refs (drill/evidence-refs node)]
     (if (seq evidence-refs)
