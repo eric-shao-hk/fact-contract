@@ -1,0 +1,14 @@
+{:snapshot-id "plaid-snapshot-2026-11-30"
+ :captured-at "2026-12-30T00:00:00Z"
+ :fixture/synthetic true
+ :accounts
+ {:accounts
+  [{:account_id "plaid-checking-1"
+    :name "Plaid Checking"
+    :mask "0000"
+    :type "depository"
+    :subtype "checking"
+    :balances
+    {:current 1300.00
+     :available 1250.00
+     :iso_currency_code "USD"}}]}}
