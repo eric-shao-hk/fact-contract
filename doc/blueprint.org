@@ -1,0 +1,437 @@
+#+TITLE: Fact Contract — Future Blueprint
+#+AUTHOR: Fact Contract
+#+DATE: 2026-12-29
+#+TAGS: fact-contract blueprint clojure drill datomic qbo plaid
+
+* 1. Purpose
+
+Fact Contract is an evidence and drill-down layer for financial due diligence.
+
+It starts from a reported figure, follows its composition through accounts and
+ledger postings, and ends at source records. Every step is a claim backed by
+explicit evidence, checks, provenance, and version. A step that cannot be
+supported is recorded as =unknown= or =exception=, never silently replaced by
+zero or by an inference.
+
+The first product story is:
+
+#+begin_quote
+Can a DD advisor see what a reported cash or revenue figure is made of, check
+whether it agrees with the ledger, and compare it with an independent bank
+source?
+#+end_quote
+
+* 2. What the exploration phase established
+
+The previous phase is frozen at tag =milestone-exploration-complete=.
+
+Key lessons:
+
+- Drill is not a UI feature. It is a claim graph with explicit basis:
+  - =Evidenced=: a direct source reference
+  - =Composed=: derived from child claims plus a composition rule
+  - =Compared=: compared with another independent source plus a check rule
+  - =Unknown=: missing evidence or unsupported scope
+  - =Exception=: a known failure or inconsistency
+- Reported figures are claims, not facts.
+- Account grouping is a management or system claim, not an authoritative core
+  mapping.
+- A standard-line mapping is also a claim. Hard-coded rows and hard-coded
+  account IDs are prototype conveniences, not production rules.
+- =figure → accounts → GL postings → source refs= is the canonical drill path.
+  The account layer is the join between report-level presentation and
+  account-level ledger detail.
+- All postings of an account do not automatically belong to one figure. Real
+  statements may involve dimensions, reclassifications, eliminations,
+  management adjustments, carve-outs, or report-only adjustments. The system
+  must verify the claim and surface mismatches as findings.
+- Drill-down and proof-of-cash are different operations:
+  - Drill-down is vertical decomposition within one source.
+  - Proof-of-cash is horizontal reconciliation across two independent sources.
+- QBO is mutable current state. =TxnDate= filters are not immutable history.
+  Evidence history must be created by our own snapshots.
+- QBO API JSON is raw evidence, not the domain model.
+- Plaid Sandbox is a free mock environment with full API/Link behavior and
+  custom test data. It can provide the bank side of proof-of-cash without real
+  bank access.
+- Datomic is valuable for *our* evidence timeline: snapshots, claims, review
+  versions, provenance, and stale-review detection. It does not recreate QBO
+  history before we observed it.
+- The system produces =observation=, =check=, and =finding candidate=.
+  Fraud conclusions, accounting intent, and final DD conclusions belong to the
+  advisor.
+
+* 3. Design principles
+
+** 3.1 Claim first
+
+Everything asserted about a number is a claim:
+
+- owner: =:management=, =:fact-contract-system=, or =:advisor=
+- scope: what entity, tenant, statement, figure, period
+- provenance: management TB mapping, trial balance, GeneralLedger,
+  QBO inference, bank statement, advisor review
+- version: rule version or evidence version
+- value or basis
+
+No claim is promoted to fact merely because it was computed.
+
+** 3.2 Evidence first, not truth
+
+Store raw responses, source references, timestamps, and hashes. Normalize only
+in adapters. Preserve the ability to trace every derived value back to raw
+evidence.
+
+** 3.3 Explicit gaps
+
+Missing source, missing mapping, partial evidence, ambiguity, and failed
+checks must produce explicit statuses. Unknown is not zero.
+
+** 3.4 Vendor-agnostic core, source-specific adapters
+
+Core knows about claims, drill nodes, evidence references, checks, findings,
+and review status. QBO and Plaid specifics live only in their adapters.
+
+** 3.5 Story-driven development
+
+Do not build a universal accounting platform first. Build one complete DD
+story end to end, then deepen it.
+
+* 4. Target architecture
+
+#+begin_src text
++--------------------------------------------------------------+
+| Fulcro UI (later)                                            |
+|  data book · drill tree · proof-of-cash · findings · review  |
++----------------------------+---------------------------------+
+                             |
++----------------------------v---------------------------------+
+| Core Domain                                                  |
+|  Claim / Basis / DrillNode / EvidenceRef                     |
+|  Check / FindingCandidate / ReviewConclusion / ReviewStatus  |
+|  Drill operation · comparison rule · unknown/exception       |
++----------------------------+---------------------------------+
+                             |
++----------------------------v---------------------------------+
+| Adapters                                                     |
+|  QBO adapter: reports, GL, source entities, token rotation   |
+|  Plaid adapter: accounts, balances, transactions, links      |
+|  Fixture/Custom sandbox adapter for reproducible stories     |
++----------------------------+---------------------------------+
+                             |
++----------------------------v---------------------------------+
+| Evidence Store (later: Datomic)                              |
+|  raw snapshots · normalized facts · claims · reviews         |
+|  captured-at · as-of · hashes · transaction history          |
++--------------------------------------------------------------+
+#+end_src
+
+* 5. Core domain model (conceptual)
+
+** 5.1 Claim
+
+A claim has:
+
+- identity and label
+- asserted value or expression
+- owner
+- scope
+- provenance
+- version
+- basis
+- evidence references
+- review status
+
+** 5.2 Basis
+
+#+begin_src text
+Basis
+  Evidenced  EvidenceRef
+  Composed   CompositionRule + [Claim]
+  Compared   ComparisonRule + Claim + Claim
+  Unknown    GapReason
+  Exception  Finding
+#+end_src
+
+** 5.3 Drill node
+
+A drill node is a claim plus the operation that expands it:
+
+#+begin_src text
+DrillNode
+  claim
+  basis
+  children (if composed or compared)
+  terminal evidence refs (if evidenced)
+  status: supported / unknown / exception
+#+end_src
+
+The drill operation answers: “What is this number made of, and why should I
+believe it?”
+
+** 5.4 Check and finding
+
+Checks are mechanical:
+
+- tie-out: entries total vs statement figure
+- footing: reported account balances vs statement figure
+- completeness: expected account population vs supplied accounts
+- control-total checks across accounts and periods
+- proof-of-cash matches and differences
+- integrity checks after normalization
+
+A failed or unknown check produces a finding candidate with evidence paths,
+rule ID/version, and a question for management or the advisor. It does not
+automatically become a fraud conclusion.
+
+** 5.5 Review
+
+A review binds:
+
+- claim / figure key
+- reviewer
+- conclusion: =no-exception=, =exception=, =open-item=
+- reviewed evidence version
+
+When evidence changes, the review becomes =stale= rather than silently
+remaining current.
+
+* 6. Source adapters
+
+** 6.1 QBO adapter
+
+Scope:
+
+- Account master
+- TrialBalance
+- GeneralLedger
+- ProfitAndLoss
+- BalanceSheet
+- selected source entities later: Invoice, Payment, Bill, JournalEntry, etc.
+
+Requirements:
+
+- Read-only only.
+- Token refresh serialization and atomic token persistence.
+- Envelope all raw responses as evidence snapshots with =captured-at=,
+  =period=, request params, and content hash.
+- Convert report trees and GL rows into core evidence with explicit
+  exceptions for malformed data.
+- Keep QBO report tree semantics: parent accounts can carry direct values;
+  section summaries are not always account rows.
+- Never encode a permanent account-to-FSLI rule in the core. Management
+  mapping and system inference are separate claims.
+
+** 6.2 Plaid adapter
+
+Scope:
+
+- Link token / exchange flow for interactive use
+- Accounts and balances
+- Transactions and =transactions/sync=
+- Sandbox custom users and =/sandbox/transactions/create=
+
+Requirements:
+
+- Read-only.
+- Access tokens stored server-side only, never in the repo or browser logs.
+- Normalize Plaid amount sign convention and preserve the raw value.
+- Store account identity, mask, institution, dates, pending/posted state.
+- Treat bank data as an independent source for proof-of-cash, not as QBO
+  accounts.
+- Use custom Sandbox data to construct deterministic DD stories: matching
+  transactions plus a small number of deliberate differences.
+
+** 6.3 Fixture adapter
+
+For demos and tests, a fixture adapter may provide QBO-shaped and Plaid-shaped
+evidence with known differences. It must label itself as synthetic; it cannot
+masquerade as live evidence.
+
+* 7. QBO + Plaid proof-of-cash story
+
+** 7.1 Story
+
+Primary story: “Cash is real?”
+
+Howard Schilit directs the questions. The system supplies evidence and
+candidate findings.
+
+Questions:
+
+- What does the reported Cash figure consist of?
+- Does the QBO Cash figure agree with its accounts and GL postings?
+- Does the bank balance agree with QBO Cash?
+- Which bank transactions match QBO payments/deposits?
+- What is unexplained: outstanding checks, deposits in transit,
+  undeposited funds, bank fees, unrecorded transactions, timing differences?
+- Are there period-end manual journal entries or round-amount entries that
+  need explanation?
+
+** 7.2 Two operations
+
+#+begin_src text
+Drill-down (vertical):
+  Cash figure claim
+    -> accounts 35 Checking / 36 Savings
+    -> QBO GL postings for those accounts
+    -> QBO source refs
+
+Proof-of-cash (horizontal):
+  QBO cash claim / GL evidence
+    <-> Plaid bank balance / bank transactions
+    -> matched / unmatched / differences
+    -> finding candidates
+#+end_src
+
+** 7.3 Deliverable
+
+A web page or API response showing:
+
+- reported figures and checks
+- account composition
+- GL postings and source refs
+- bank accounts and transactions
+- matched/unmatched differences
+- finding candidates with questions and evidence refs
+- advisor review status
+
+* 8. Evidence store and Datomic
+
+Use Datomic (or equivalent append-only store) after the claim core and story
+shape are stable.
+
+Store:
+
+- raw snapshots with source, request, =captured-at=, =as-of=, hash
+- normalized observations
+- claims and claim versions
+- checks and finding candidates
+- reviews bound to evidence versions
+- source references
+
+Requirements:
+
+- Every derived fact points to its evidence version.
+- =as-of= and =history= queries operate on *our* evidence history.
+- Snapshot diffs detect changed/deleted/restated values, mapping changes, and
+  post-close modifications.
+- Datomic does not pretend to recover QBO history before capture.
+
+* 9. UI (Fulcro, later)
+
+Build the UI only after the claim/evidence API is stable.
+
+Views:
+
+1. Data book / statement figures
+2. Figure drill tree
+3. Proof-of-cash / bank reconciliation
+4. Finding candidates and questions
+5. Advisor review workflow
+6. Evidence version / snapshot history / stale review indicators
+
+Fulcro is a presentation and state-management choice, not a substitute for
+domain modeling.
+
+* 10. Milestones
+
+** M0. Freeze exploration
+
+- Tag old code =milestone-exploration-complete=.
+- Keep old repos as learning artifacts.
+- Start new clean path in =fact-contract=.
+
+** M1. Claim core
+
+- Claim / Basis / DrillNode / EvidenceRef / Check / FindingCandidate /
+  ReviewStatus
+- Pure functions and property tests
+- Unknown/exception semantics
+- No QBO/Plaid dependency in core
+
+** M2. QBO evidence adapter
+
+- Read-only snapshot and reports
+- Account, TrialBalance, GeneralLedger, ProfitAndLoss, BalanceSheet
+- Normalized observations + explicit exceptions
+- Mapping as a claim, not a hard-coded standard line
+
+** M3. Plaid bank adapter and story fixture
+
+- Plaid Sandbox link/exchange/accounts/transactions
+- Custom sandbox bank fixture aligned to QBO Checking GL
+- Deliberate differences: outstanding check, in-transit deposit, bank fee,
+  unrecorded bank transaction
+- Proof-of-cash check and finding candidates
+
+** M4. Cash / Revenue DD story
+
+- Cash drill-down and proof-of-cash
+- Revenue drill-down with AR and GL evidence
+- Howard Schilit suspicious-question prompts and advisor review flow
+- Demo runnable from the web UI
+
+** M5. Datomic evidence store
+
+- Persist snapshots, claims, checks, findings, reviews
+- As-of/history and snapshot diff
+- Review stale detection and evidence-version binding
+
+** M6. Fulcro UI
+
+- Data book view
+- Drill tree view
+- Proof-of-cash view
+- Finding/review workflow
+- Evidence version and history
+
+** M7. Hardening and expansion
+
+- Multi-period comparisons
+- More statements and accounts
+- Source entity detail drill (Invoice/Payment/Bill/JournalEntry)
+- Additional evidence sources: bank statements, contracts, registry/KYC
+- Concurrency, retries, caching, security, auditability
+
+* 11. Non-goals for the first iteration
+
+- No QBO writes, transfers, or bookkeeping mutations.
+- No real bank credentials or real bank data in the demo.
+- No authoritative core account-to-FSLI mapping.
+- No attempt to reconstruct QBO history before captured snapshots.
+- No automatic fraud conclusion.
+- No full ERP replacement or full accounting engine.
+- No Fulcro UI before claim/evidence API is stable.
+
+* 12. Success criteria
+
+A future demo is successful when a DD advisor can:
+
+1. Pick a reported figure and see the claim, owner, provenance, and mapping.
+2. Drill to accounts, GL postings, and source references with checks and
+   exceptions visible.
+3. Compare QBO cash with an independent Plaid sandbox bank source and see
+   matched/unmatched differences.
+4. Ask Howard Schilit-style suspicious questions and get finding candidates
+   with evidence paths, not auto-accusations.
+5. Record an advisor review bound to an evidence version.
+6. In Datomic, replay what was known at a prior evidence time and see when a
+   review becomes stale.
+7. Open the same workflow in a Fulcro UI without changing the domain contract.
+
+* 13. Open questions
+
+- Should =Claim= be one generic shape or separate claim types with shared
+  metadata?
+- How should composition rules be represented: named rule IDs + parameters,
+  or small pure functions?
+- What is the minimal evidence snapshot schema shared by QBO, Plaid, and
+  future sources?
+- How should management TB mapping / lead schedule claims be imported and
+  reviewed?
+- How should dimensions (class, location, department) participate in account
+  composition?
+- What is the first Datomic schema and which facts need bitemporal semantics?
+- How should Howard Schilit / advisor prompts be represented: static
+  question library, rule-driven finding candidates, or both?
