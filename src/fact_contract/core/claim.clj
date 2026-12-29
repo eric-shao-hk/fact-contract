@@ -1,12 +1,14 @@
-(ns fact-contract.claim
-  "Vendor-neutral claim-centered domain model.
+(ns fact-contract.core.claim
+  "Vendor-neutral core semantic shapes for claims.
 
   A Claim is metadata plus an optional value. A Basis explains why a Claim is
   asserted: direct evidence, composition, comparison, a missing-evidence gap,
-  or an explicit exception. A DrillNode pairs a Claim with its Basis and,
-  recursively, its child DrillNodes.
+  or an explicit exception. A ClaimNode pairs a Claim with its Basis and,
+  recursively, its child ClaimNodes.
 
-  There is no QuickBooks or Plaid vocabulary in this namespace."
+  This namespace contains shapes and constructors only. Read-only operations
+  over claim nodes, such as drill-down status and evidence collection, live in
+  fact-contract.core.drill. There is no QuickBooks or Plaid vocabulary here."
   (:require [clojure.spec.alpha :as s]))
 
 ;; ==========
@@ -167,7 +169,7 @@
         :exception ::exception-basis))
 
 ;; ==========
-;; Drill node
+;; Claim node
 
 (defn- supported-basis?
   [basis]
@@ -175,22 +177,22 @@
 
 (defn- node-value-consistent?
   [node]
-  (or (not (supported-basis? (get-in node [:drill/basis])))
-      (some? (get-in node [:drill/claim :claim/value]))))
+  (or (not (supported-basis? (get-in node [:claim-node/basis])))
+      (some? (get-in node [:claim-node/claim :claim/value]))))
 
-(s/def ::drill-node
-  (s/and (exact-keys? #{:drill/claim :drill/basis})
+(s/def ::claim-node
+  (s/and (exact-keys? #{:claim-node/claim :claim-node/basis})
          (fn [node]
-           (let [claim (:drill/claim node)
-                 basis (:drill/basis node)]
+           (let [claim (:claim-node/claim node)
+                 basis (:claim-node/basis node)]
              (and (s/valid? ::claim claim)
                   (s/valid? ::basis basis)
                   (node-value-consistent? node)
                   (case (:basis/kind basis)
-                    :composed (every? #(s/valid? ::drill-node %)
+                    :composed (every? #(s/valid? ::claim-node %)
                                       (:basis/children basis))
-                    :compared (and (s/valid? ::drill-node (:basis/left basis))
-                                   (s/valid? ::drill-node (:basis/right basis)))
+                    :compared (and (s/valid? ::claim-node (:basis/left basis))
+                                   (s/valid? ::claim-node (:basis/right basis)))
                     true))))))
 
 ;; ==========
@@ -268,10 +270,10 @@
 
 (defn- node
   [claim basis]
-  (ensure-valid! ::drill-node
-                 {:drill/claim claim
-                  :drill/basis basis}
-                 "drill node"))
+  (ensure-valid! ::claim-node
+                 {:claim-node/claim claim
+                  :claim-node/basis basis}
+                 "claim node"))
 
 (defn evidenced-node
   "A claim directly supported by one or more cited evidence references within
@@ -283,14 +285,14 @@
                :basis/evidence-refs (vec evidence-refs)}))
 
 (defn composed-node
-  "A claim composed from child drill nodes by a composition rule."
+  "A claim composed from child claim nodes by a composition rule."
   [claim rule children]
   (node claim {:basis/kind :composed
                :basis/rule rule
                :basis/children (vec children)}))
 
 (defn compared-node
-  "A claim produced by comparing two independent drill nodes."
+  "A claim produced by comparing two independent claim nodes."
   [claim rule left right]
   (node claim {:basis/kind :compared
                :basis/rule rule
@@ -313,49 +315,6 @@
 ;; Read-only operations
 
 (defn basis-kind
+  "Return the basis kind of a claim node."
   [node]
-  (get-in node [:drill/basis :basis/kind]))
-
-(defn drill-status
-  "Return :supported, :unknown, or :exception, propagating child status
-  through composed and compared nodes.
-
-  :supported only means the local basis is supported at the claim's scope;
-  it does not mean an auditor or DD advisor has verified the claim as true."
-  [{:keys [drill/basis]}]
-  (letfn [(status [basis]
-            (case (:basis/kind basis)
-              :evidenced :supported
-              :unknown :unknown
-              :exception :exception
-              :composed (let [statuses (map (comp status :drill/basis) (:basis/children basis))]
-                          (cond
-                            (some #{:exception} statuses) :exception
-                            (some #{:unknown} statuses) :unknown
-                            :else :supported))
-              :compared (let [statuses (map (comp status :drill/basis)
-                                            [(:basis/left basis)
-                                             (:basis/right basis)])]
-                          (cond
-                            (some #{:exception} statuses) :exception
-                            (some #{:unknown} statuses) :unknown
-                            :else :supported))))]
-    (status basis)))
-
-(defn supported?
-  [node]
-  (= :supported (drill-status node)))
-
-(defn evidence-refs
-  "Collect all terminal evidence references in a drill node."
-  [{:keys [drill/basis]}]
-  (letfn [(collect [b]
-            (case (:basis/kind b)
-              :evidenced (:basis/evidence-refs b)
-              :composed (vec (mapcat (comp collect :drill/basis) (:basis/children b)))
-              :compared (vec (mapcat (comp collect :drill/basis)
-                                     [(:basis/left b)
-                                      (:basis/right b)]))
-              :unknown []
-              :exception (vec (get-in b [:basis/finding :finding/evidence-refs] []))))]
-    (collect basis)))
+  (get-in node [:claim-node/basis :basis/kind]))

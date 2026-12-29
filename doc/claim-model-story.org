@@ -8,8 +8,9 @@ This is a narrative explanation of the claim-centered domain model. It
 corresponds to:
 
 - Blueprint: [[file:blueprint.org][blueprint.org]]
-- Code: =src/fact_contract/claim.clj=
-- Tests: =test/fact_contract/claim_test.clj=
+- Code: =src/fact_contract/core/claim.clj=
+- Operations: =src/fact_contract/core/drill.clj=
+- Tests: =test/fact_contract/core/claim_test.clj=, =test/fact_contract/core/drill_test.clj=
 
 The postscript records the corrections from the 2026-12-29 review by the DD
 advisory panel and the accounting perspective. The core claim model is
@@ -219,13 +220,15 @@ evidence sufficient?
 
 ** Act 7: The Core Knows Neither QuickBooks nor Plaid
 
-The core knows only:
+The core semantics knows only:
 
 #+begin_example
-Claim / Basis / EvidenceRef / Rule / Finding / DrillNode
+Claim / Basis / ClaimNode / EvidenceRef / Rule / Finding
 #+end_example
 
-It does not know QBO fields or Plaid fields.
+Drill-down is a core operation over those nodes. Proof-of-cash will be another
+core operation. The adapter layer knows QBO fields or Plaid fields; the core
+semantics does not.
 
 QBO will be only an adapter that translates QBO reports and GL into
 Claim + EvidenceRef. Plaid will be another adapter that translates bank
@@ -285,7 +288,7 @@ L3 Supporting documents: contracts, orders, delivery notes, invoice PDFs,
 #+end_example
 
 Different claims need different layers. The core model still uses the same
-DrillNode; the difference lies in the claim's scope / assertion and its
+ClaimNode; the difference lies in the claim's scope / assertion and its
 evidence requirements.
 
 ** 4. Proof of cash is more than "balance vs balance"
@@ -311,7 +314,7 @@ integration, but it cannot masquerade as final evidence.
 
 ** 6. Impact on the current model (implemented)
 
-The core Claim / Basis / DrillNode structure is retained, with two required
+The core Claim / Basis / ClaimNode structure is retained, with two required
 semantic fields added:
 
 - Claim gets =:claim/assertion=:

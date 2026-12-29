@@ -89,7 +89,7 @@ checks must produce explicit statuses. Unknown is not zero.
 
 ** 3.4 Vendor-agnostic core, source-specific adapters
 
-Core knows about claims, drill nodes, evidence references, checks, findings,
+Core knows about claims, claim nodes, evidence references, checks, findings,
 and review status. QBO and Plaid specifics live only in their adapters.
 
 ** 3.5 Story-driven development
@@ -106,10 +106,19 @@ story end to end, then deepen it.
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
-| Core Domain                                                  |
-|  Claim / Basis / DrillNode / EvidenceRef                     |
-|  Check / FindingCandidate / ReviewConclusion / ReviewStatus  |
-|  Drill operation · comparison rule · unknown/exception       |
+| Core Semantics                                               |
+|  Claim / Basis / ClaimNode / EvidenceRef / Rule / Finding    |
+|  owner · scope · assertion · version · unknown / exception   |
++----------------------------+---------------------------------+
+                             |
++----------------------------v---------------------------------+
+| Core Operations                                              |
+|  drill-down · proof-of-cash (later) · checks / comparisons   |
++----------------------------+---------------------------------+
+                             |
++----------------------------v---------------------------------+
+| Accounting Operations (later)                                |
+|  account composition · cash reconciliation · cutoff checks   |
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
@@ -125,6 +134,16 @@ story end to end, then deepen it.
 |  captured-at · as-of · hashes · transaction history          |
 +--------------------------------------------------------------+
 #+end_src
+
+Namespace roots:
+
+- =fact-contract.core.claim= — core semantics, specs, constructors.
+- =fact-contract.core.drill= — read-only drill-down operation over claim
+  nodes.
+- Future core operations: =fact-contract.core.proof-of-cash=, other checks.
+- Future accounting operations: =fact-contract.accounting.*=.
+- Future adapters: =fact-contract.adapters.qbo=,
+  =fact-contract.adapters.plaid=, and fixture adapters.
 
 * 5. Core domain model (conceptual)
 
@@ -153,21 +172,30 @@ Basis
   Exception  Finding
 #+end_src
 
-** 5.3 Drill node
+** 5.3 Claim node
 
-A drill node is a claim plus the operation that expands it:
+A claim node pairs a claim with its basis:
 
 #+begin_src text
-DrillNode
+ClaimNode
   claim
   basis
   children (if composed or compared)
   terminal evidence refs (if evidenced)
+#+end_src
+
+The drill-down operation traverses that structure and computes status and
+terminal evidence references:
+
+#+begin_src text
+drill-down (core operation)
   status: supported / unknown / exception
+  evidence-refs: collect terminal evidence
 #+end_src
 
 The drill operation answers: “What is this number made of, and why should I
-believe it?”
+believe it?” Proof-of-cash, by contrast, will be a different core operation
+that builds a compared claim over book and bank evidence.
 
 ** 5.4 Check and finding
 
@@ -344,7 +372,7 @@ domain modeling.
 
 ** M1. Claim core
 
-- Claim / Basis / DrillNode / EvidenceRef / Check / FindingCandidate /
+- Claim / Basis / ClaimNode / EvidenceRef / Check / FindingCandidate /
   ReviewStatus
 - Pure functions and property tests
 - Unknown/exception semantics
