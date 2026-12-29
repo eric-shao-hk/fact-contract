@@ -148,8 +148,12 @@ Namespace roots:
   detection.
 - =fact-contract.core.evidence= — evidence sufficiency policy shapes and
   evaluation.
-- Future core operations: =fact-contract.core.proof-of-cash=, other checks.
-- Future accounting operations: =fact-contract.accounting.*=.
+- =fact-contract.accounting.roll-forward= — cash roll-forward claims for one
+  period-scoped side (book or bank).
+- =fact-contract.accounting.proof-of-cash= — two side roll-forwards plus an
+  explicit reconciling-items bridge from book closing to bank closing.
+- Future accounting operations: account composition, revenue cutoff, other
+  reconciliation rules.
 - Future adapters: =fact-contract.adapters.qbo=,
   =fact-contract.adapters.plaid=, and fixture adapters.
 
@@ -299,6 +303,28 @@ EvidencePolicy
 =check-sufficiency= returns a SufficiencyResult bound to policy, claim, and
 evidence versions: =:sufficient=, =:insufficient=, or =:unknown=. Policy checks
 are not hard-coded into claim semantics and never imply real-world truth.
+
+** 5.8 Cash roll-forward and proof-of-cash
+
+Cash operations are period-scoped accounting operations built on the core:
+
+#+begin_src text
+roll-forward
+  opening + deposits - withdrawals = closing
+
+proof-of-cash
+  book side roll-forward
+  bank side roll-forward
+  book closing + signed reconciling items = bank closing
+#+end_src
+
+- Every amount is a ClaimNode with evidence references.
+- Deposits and withdrawals are entered as positive amounts; the accounting
+  rule subtracts withdrawals.
+- Reconciling items are explicit ClaimNodes with type, effect
+  (=:add= / =:subtract=), and evidence paths.
+- Each side and the bridge produce CheckReports; unexplained differences
+  produce finding candidates rather than silent adjustments.
 
 * 6. Source adapters
 

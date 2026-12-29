@@ -13,7 +13,9 @@ corresponds to:
 - Core operations: =src/fact_contract/core/drill.clj=,
   =src/fact_contract/core/check.clj=, =src/fact_contract/core/review.clj=,
   =src/fact_contract/core/evidence.clj=
-- Tests: =test/fact_contract/core/*=
+- Accounting operations: =src/fact_contract/accounting/roll_forward.clj=,
+  =src/fact_contract/accounting/proof_of_cash.clj=
+- Tests: =test/fact_contract/core/*=, =test/fact_contract/accounting/*=
 
 The postscript records the corrections from the 2026-12-29 review by the DD
 advisory panel and the accounting perspective. The core claim model is
