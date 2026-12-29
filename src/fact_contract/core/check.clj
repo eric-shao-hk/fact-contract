@@ -1,0 +1,209 @@
+(ns fact-contract.core.check
+  "Rule-check operations over claim nodes.
+
+  A ClaimNode carries the rule it claims to satisfy. This namespace executes a
+  rule evaluator and returns an explicit CheckResult. Structural support is a
+  different layer and lives in fact-contract.core.drill; a passed rule check
+  still does not mean real-world verification.
+
+  Built-in evaluators cover the generic arithmetic rules used by the claim
+  core: :composition/sum for composed nodes and :comparison/difference for
+  compared nodes. Accounting-specific rules can be added as methods without
+  changing the claim semantics."
+  (:require
+   [clojure.spec.alpha :as s]
+   [fact-contract.core.claim :as claim]
+   [fact-contract.core.drill :as drill]))
+
+;; ==========
+;; Check result specs
+
+(defn- exact-keys?
+  [expected-keys]
+  (fn [m]
+    (and (map? m) (= expected-keys (set (keys m))))))
+
+(s/def :check/rule ::claim/rule)
+(s/def :check/outcome #{:passed :failed :unknown})
+(s/def :check/findings (s/coll-of ::claim/finding :kind vector? :min-count 1))
+(s/def :check/reason keyword?)
+
+(s/def ::passed-result
+  (s/and (s/keys :req [:check/rule :check/outcome])
+         (fn [m] (= :passed (:check/outcome m)))
+         (exact-keys? #{:check/rule :check/outcome})))
+
+(s/def ::failed-result
+  (s/and (s/keys :req [:check/rule :check/outcome :check/findings])
+         (fn [m] (= :failed (:check/outcome m)))
+         (exact-keys? #{:check/rule :check/outcome :check/findings})))
+
+(s/def ::unknown-result
+  (s/and (s/keys :req [:check/rule :check/outcome :check/reason])
+         (fn [m] (= :unknown (:check/outcome m)))
+         (exact-keys? #{:check/rule :check/outcome :check/reason})))
+
+(s/def ::check-result
+  (s/or :passed ::passed-result
+        :failed ::failed-result
+        :unknown ::unknown-result))
+
+;; ==========
+;; Boundary validation
+
+(defn- ensure-valid-node!
+  [node]
+  (when-not (s/valid? ::claim/claim-node node)
+    (throw (ex-info "Invalid claim node"
+                    {:spec ::claim/claim-node
+                     :value node
+                     :explain (s/explain-data ::claim/claim-node node)})))
+  node)
+
+(defn- ensure-result!
+  [result]
+  (when-not (s/valid? ::check-result result)
+    (throw (ex-info "Invalid check result"
+                    {:spec ::check-result
+                     :value result
+                     :explain (s/explain-data ::check-result result)})))
+  result)
+
+;; ==========
+;; Check result constructors
+
+(defn- passed-result
+  [rule]
+  (ensure-result! {:check/rule rule
+                   :check/outcome :passed}))
+
+(defn- failed-result
+  [rule findings]
+  (ensure-result! {:check/rule rule
+                   :check/outcome :failed
+                   :check/findings (vec findings)}))
+
+(defn- unknown-result
+  [rule reason]
+  (ensure-result! {:check/rule rule
+                   :check/outcome :unknown
+                   :check/reason reason}))
+
+;; ==========
+;; Rule evaluation
+
+(defmulti evaluate-rule
+  "Evaluate the rule attached to a composed or compared claim node.
+
+  Dispatches on [basis-kind rule-id rule-version]. Evaluators return a
+  CheckResult. Missing evaluators return an :unknown result rather than
+  pretending the rule passed."
+  (fn [node]
+    (let [basis (:claim-node/basis node)
+          rule (:basis/rule basis)]
+      [(:basis/kind basis)
+       (:rule/id rule)
+       (:rule/version rule)])))
+
+(defmethod evaluate-rule :default
+  [node]
+  (let [rule (get-in node [:claim-node/basis :basis/rule])]
+    (unknown-result rule :missing-rule-evaluator)))
+
+(defn- failing-result
+  [node rule type message question]
+  (let [evidence-refs (drill/evidence-refs node)]
+    (if (seq evidence-refs)
+      (failed-result rule
+                     [(claim/finding {:type type
+                                      :message message
+                                      :rule rule
+                                      :question question
+                                      :evidence-refs evidence-refs})])
+      (unknown-result rule :missing-evidence-refs))))
+
+(defmethod evaluate-rule [:composed :composition/sum "rule-v1"]
+  [node]
+  (let [rule (get-in node [:claim-node/basis :basis/rule])
+        children (get-in node [:claim-node/basis :basis/children])
+        values (mapv #(get-in % [:claim-node/claim :claim/value]) children)
+        actual (get-in node [:claim-node/claim :claim/value])]
+    (cond
+      (not-every? number? values) (unknown-result rule :non-numeric-child-value)
+      (not (number? actual)) (unknown-result rule :non-numeric-claim-value)
+      :else
+      (let [expected (apply + values)]
+        (if (== expected actual)
+          (passed-result rule)
+          (failing-result
+           node
+           rule
+           :mismatch
+           (str "Claim value " actual
+                " does not equal composed value " expected ".")
+           "Why does the reported value differ from the value composed from its children?"))))))
+
+(defmethod evaluate-rule [:compared :comparison/difference "rule-v1"]
+  [node]
+  (let [rule (get-in node [:claim-node/basis :basis/rule])
+        basis (:claim-node/basis node)
+        left-value (get-in basis [:basis/left :claim-node/claim :claim/value])
+        right-value (get-in basis [:basis/right :claim-node/claim :claim/value])
+        actual (get-in node [:claim-node/claim :claim/value])]
+    (cond
+      (not (number? left-value)) (unknown-result rule :non-numeric-left-value)
+      (not (number? right-value)) (unknown-result rule :non-numeric-right-value)
+      (not (number? actual)) (unknown-result rule :non-numeric-claim-value)
+      :else
+      (let [expected (- left-value right-value)]
+        (if (== expected actual)
+          (passed-result rule)
+          (failing-result
+           node
+           rule
+           :mismatch
+           (str "Claim value " actual
+                " does not equal left minus right (" expected ").")
+           "Why does the reported difference differ from left minus right?"))))))
+
+;; ==========
+;; Public check operation
+
+(defn checkable?
+  "Return true when the node carries a rule that can be checked. Only composed
+  and compared nodes carry rules."
+  [node]
+  (contains? #{:composed :compared} (claim/basis-kind node)))
+
+(defn check
+  "Execute the rule attached to a composed or compared claim node and return a
+  CheckResult.
+
+  This checks only the node's own rule. It does not recursively check
+  descendants, and a passed check does not mean the claim is externally
+  corroborated or free of fraud."
+  [node]
+  (ensure-valid-node! node)
+  (when-not (checkable? node)
+    (throw (ex-info "Claim node has no rule to check"
+                    {:basis-kind (claim/basis-kind node)})))
+  (let [rule (get-in node [:claim-node/basis :basis/rule])
+        structural-status (drill/status node)]
+    (if (= :supported structural-status)
+      (evaluate-rule node)
+      (unknown-result rule
+                      (if (= :exception structural-status)
+                        :child-exception
+                        :child-unknown)))))
+
+(defn passed?
+  [result]
+  (= :passed (:check/outcome result)))
+
+(defn failed?
+  [result]
+  (= :failed (:check/outcome result)))
+
+(defn unknown?
+  [result]
+  (= :unknown (:check/outcome result)))

@@ -3,15 +3,30 @@
 
   Drill-down is a traversal of a claim's basis: composed children, compared
   sides, or terminal evidence. It is not the semantic shape itself; the shapes
-  and constructors live in fact-contract.core.claim.")
+  and constructors live in fact-contract.core.claim."
+  (:require
+   [clojure.spec.alpha :as s]
+   [fact-contract.core.claim :as claim]))
+
+(defn- ensure-valid-node!
+  [node]
+  (when-not (s/valid? ::claim/claim-node node)
+    (throw (ex-info "Invalid claim node"
+                    {:spec ::claim/claim-node
+                     :value node
+                     :explain (s/explain-data ::claim/claim-node node)})))
+  node)
 
 (defn status
-  "Return :supported, :unknown, or :exception, propagating child status
-  through composed and compared nodes.
+  "Return the structural support status: :supported, :unknown, or :exception.
 
-  :supported only means the local basis is supported at the claim's scope;
-  it does not mean an auditor or DD advisor has verified the claim as true."
+  The status propagates through composed and compared nodes. :supported means
+  only that the local basis structure is supported at the claim's scope; it
+  does not evaluate the basis rule. Rule execution lives in
+  fact-contract.core.check, and this status does not mean an auditor or DD
+  advisor has verified the claim as true."
   [node]
+  (ensure-valid-node! node)
   (letfn [(basis-status [basis]
             (case (:basis/kind basis)
               :evidenced :supported
@@ -39,6 +54,7 @@
 (defn evidence-refs
   "Collect all terminal evidence references in a claim node."
   [node]
+  (ensure-valid-node! node)
   (letfn [(collect [basis]
             (case (:basis/kind basis)
               :evidenced (:basis/evidence-refs basis)

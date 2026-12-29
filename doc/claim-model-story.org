@@ -226,7 +226,10 @@ The core semantics knows only:
 Claim / Basis / ClaimNode / EvidenceRef / Rule / Finding
 #+end_example
 
-Drill-down is a core operation over those nodes. Proof-of-cash will be another
+Drill-down is a core operation over those nodes. Rule checking is another core
+operation (fact-contract.core.check); it returns a separate CheckResult
+(:passed / :failed / :unknown) with findings. A rule check is not the same as
+structural support or real-world verification. Proof-of-cash will be another
 core operation. The adapter layer knows QBO fields or Plaid fields; the core
 semantics does not.
 

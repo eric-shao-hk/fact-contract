@@ -138,8 +138,10 @@ story end to end, then deepen it.
 Namespace roots:
 
 - =fact-contract.core.claim= — core semantics, specs, constructors.
-- =fact-contract.core.drill= — read-only drill-down operation over claim
+- =fact-contract.core.drill= — structural drill-down traversal over claim
   nodes.
+- =fact-contract.core.check= — rule evaluation returning an explicit
+  CheckResult (:passed / :failed / :unknown) and findings.
 - Future core operations: =fact-contract.core.proof-of-cash=, other checks.
 - Future accounting operations: =fact-contract.accounting.*=.
 - Future adapters: =fact-contract.adapters.qbo=,
@@ -208,9 +210,26 @@ Checks are mechanical:
 - proof-of-cash matches and differences
 - integrity checks after normalization
 
-A failed or unknown check produces a finding candidate with evidence paths,
-rule ID/version, and a question for management or the advisor. It does not
-automatically become a fraud conclusion.
+A check is independent of structural drill status:
+
+#+begin_src text
+CheckResult
+  rule       Rule (id / version / params)
+  outcome    :passed / :failed / :unknown
+  findings   Finding[]   (when failed)
+  reason     keyword     (when unknown)
+#+end_src
+
+A finding candidate carries:
+
+- type and message
+- rule ID/version
+- at least one evidence reference (evidence path)
+- a question for management or the advisor
+
+The system only produces finding candidates; it does not automatically become
+a fraud conclusion. A passed check also does not mean the claim is externally
+corroborated.
 
 ** 5.5 Review
 

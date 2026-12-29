@@ -2,51 +2,11 @@
   (:require
    [clojure.spec.alpha :as s]
    [clojure.test :refer [deftest is testing]]
-   [fact-contract.core.claim :as claim]))
-
-(def scope
-  {:entity "sandbox"
-   :statement :balance-sheet
-   :figure "Cash"
-   :as-of "2026-11-30"})
-
-(defn- make-claim
-  ([id value] (make-claim id value scope :recorded-composition))
-  ([id value scope] (make-claim id value scope :recorded-composition))
-  ([id value scope assertion]
-   (claim/claim
-    {:id id
-     :label id
-     :value value
-     :owner :management
-     :assertion assertion
-     :scope scope
-     :provenance :management-report
-     :version "2026-11"})))
-
-(defn- ev-ref
-  ([record-id] (ev-ref "fixture" record-id :internal))
-  ([source record-id] (ev-ref source record-id :internal))
-  ([source record-id source-tier]
-   (claim/evidence-ref
-    {:source (keyword source)
-     :source-tier source-tier
-     :record-type :source-record
-     :record-id record-id
-     :captured-at "2026-12-29T00:00:00Z"
-     :content-hash (str "hash-" record-id)})))
-
-(def rule
-  (claim/rule {:id :composition/sum
-               :version "rule-v1"}))
-
-(def finding
-  (claim/finding {:type :mismatch
-                  :message "GL total does not match reported figure"
-                  :evidence-refs [(ev-ref "gl-1")]}))
+   [fact-contract.core.claim :as claim]
+   [fact-contract.core.fixtures :as fx]))
 
 (deftest claim-basic-shape
-  (let [c (make-claim "cash" 2901.00M)]
+  (let [c (fx/make-claim "cash" 2901.00M)]
     (is (s/valid? ::claim/claim c))
     (is (= :management (:claim/owner c)))
     (is (= :recorded-composition (:claim/assertion c)))
@@ -61,7 +21,7 @@
                    :value 2901.00M
                    :owner :management
                    :assertion :recorded-composition
-                   :scope scope
+                   :scope fx/scope
                    :provenance :management-report}))))
   (testing "missing assertion"
     (is (thrown? clojure.lang.ExceptionInfo
@@ -70,29 +30,29 @@
                    :label "Cash"
                    :value 2901.00M
                    :owner :management
-                   :scope scope
+                   :scope fx/scope
                    :provenance :management-report
                    :version "2026-11"}))))
   (testing "assertion must be from the explicit assertion set"
     (is (thrown? clojure.lang.ExceptionInfo
-                 (make-claim "cash" 2901.00M scope :made-up-assertion)))))
+                 (fx/make-claim "cash" 2901.00M fx/scope :made-up-assertion)))))
 
 (deftest assertion-distinguishes-same-value-claims
-  (let [recorded (make-claim "cash-recorded" 2901.00M scope :recorded-composition)
-        exists (make-claim "cash-exists" 2901.00M scope :existence)]
+  (let [recorded (fx/make-claim "cash-recorded" 2901.00M fx/scope :recorded-composition)
+        exists (fx/make-claim "cash-exists" 2901.00M fx/scope :existence)]
     (is (= (:claim/value recorded) (:claim/value exists)))
     (is (not= (:claim/assertion recorded) (:claim/assertion exists)))
     (is (= :existence (:claim/assertion exists)))))
 
 (deftest mapping-claim-can-carry-a-set-value
-  (let [c (make-claim "cash-accounts" #{:checking :savings})
-        n (claim/evidenced-node c [(ev-ref "mapping-1")])]
+  (let [c (fx/make-claim "cash-accounts" #{:checking :savings})
+        n (claim/evidenced-node c [(fx/ev-ref "mapping-1")])]
     (is (s/valid? ::claim/claim c))
     (is (= #{:checking :savings} (:claim/value c)))
     (is (= :evidenced (claim/basis-kind n)))))
 
 (deftest evidence-ref-shape
-  (let [r (ev-ref "42")]
+  (let [r (fx/ev-ref "42")]
     (is (s/valid? ::claim/evidence-ref r))
     (is (= :fixture (:evidence/source r)))
     (is (= :internal (:evidence/source-tier r)))
@@ -101,7 +61,7 @@
                   {:source :fixture
                    :record-type :journal-entry}))))
   (testing "source tier is explicit"
-    (let [bank (ev-ref "bank" "stmt-line-1" :external)]
+    (let [bank (fx/ev-ref "bank" "stmt-line-1" :external)]
       (is (= :bank (:evidence/source bank)))
       (is (= :external (:evidence/source-tier bank)))
       (is (thrown? clojure.lang.ExceptionInfo
@@ -111,26 +71,40 @@
                      :record-id "stmt-line-1"}))))))
 
 (deftest evidenced-node-shape
-  (let [n (claim/evidenced-node (make-claim "cash" 2901.00M) [(ev-ref "cash-line")])]
+  (let [n (claim/evidenced-node (fx/make-claim "cash" 2901.00M) [(fx/ev-ref "cash-line")])]
     (is (s/valid? ::claim/claim-node n))
     (is (= :evidenced (claim/basis-kind n)))
     (is (= 1 (count (get-in n [:claim-node/basis :basis/evidence-refs]))))))
 
 (deftest composed-and-compared-node-shapes
-  (let [a (claim/evidenced-node (make-claim "checking" 2101.00M) [(ev-ref "checking-gl")])
-        b (claim/evidenced-node (make-claim "savings" 800.00M) [(ev-ref "savings-gl")])
-        composed (claim/composed-node (make-claim "cash" 2901.00M) rule [a b])
-        ledger (claim/evidenced-node (make-claim "ledger-cash" 2901.00M) [(ev-ref "ledger-35")])
-        bank (claim/evidenced-node (make-claim "bank-cash" 2901.00M) [(ev-ref "bank-acct")])
-        compared (claim/compared-node (make-claim "proof-of-cash" 0M) rule ledger bank)]
+  (let [a (claim/evidenced-node (fx/make-claim "checking" 2101.00M) [(fx/ev-ref "checking-gl")])
+        b (claim/evidenced-node (fx/make-claim "savings" 800.00M) [(fx/ev-ref "savings-gl")])
+        composed (claim/composed-node (fx/make-claim "cash" 2901.00M) fx/rule [a b])
+        ledger (claim/evidenced-node (fx/make-claim "ledger-cash" 2901.00M) [(fx/ev-ref "ledger-35")])
+        bank (claim/evidenced-node (fx/make-claim "bank-cash" 2901.00M) [(fx/ev-ref "bank-acct")])
+        compared (claim/compared-node (fx/make-claim "proof-of-cash" 0M) fx/rule ledger bank)]
     (is (s/valid? ::claim/claim-node composed))
     (is (= :composed (claim/basis-kind composed)))
     (is (s/valid? ::claim/claim-node compared))
     (is (= :compared (claim/basis-kind compared)))))
 
+(deftest finding-requires-rule-question-and-evidence
+  (let [r (fx/ev-ref "gl-1")
+        base {:type :mismatch
+              :message "GL total does not match reported figure"
+              :rule fx/rule
+              :question "Why does the GL total not match the reported figure?"
+              :evidence-refs [r]}]
+    (is (s/valid? ::claim/finding (claim/finding base)))
+    (doseq [k [:rule :question :evidence-refs]]
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (claim/finding (dissoc base k)))))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (claim/finding (assoc base :evidence-refs []))))))
+
 (deftest unknown-and-exception-constructors
-  (let [unknown (claim/unknown-node (make-claim "mapping" nil) :missing-mapping)
-        exception (claim/exception-node (make-claim "total" 100M) finding)]
+  (let [unknown (claim/unknown-node (fx/make-claim "mapping" nil) :missing-mapping)
+        exception (claim/exception-node (fx/make-claim "total" 100M) fx/finding)]
     (is (s/valid? ::claim/claim-node unknown))
     (is (s/valid? ::claim/claim-node exception))
     (is (= :unknown (claim/basis-kind unknown)))
@@ -139,15 +113,15 @@
 (deftest invalid-branch-shapes-are-rejected
   (testing "composed needs at least one child"
     (is (thrown? clojure.lang.ExceptionInfo
-                 (claim/composed-node (make-claim "total" 10M) rule []))))
+                 (claim/composed-node (fx/make-claim "total" 10M) fx/rule []))))
   (testing "supported claim needs a non-nil value"
     (is (thrown? clojure.lang.ExceptionInfo
-                 (claim/evidenced-node (make-claim "missing-value" nil) [(ev-ref "x")]))))
+                 (claim/evidenced-node (fx/make-claim "missing-value" nil) [(fx/ev-ref "x")]))))
   (testing "branch keys are closed"
-    (let [n (claim/evidenced-node (make-claim "cash" 1M) [(ev-ref "x")])]
+    (let [n (claim/evidenced-node (fx/make-claim "cash" 1M) [(fx/ev-ref "x")])]
       (is (not (s/valid? ::claim/claim-node (assoc n :extra true))))
       (is (not (s/valid? ::claim/claim-node
                          (assoc-in n [:claim-node/basis :basis/extra] 1))))))
   (testing "evidenced refs must be non-empty"
     (is (thrown? clojure.lang.ExceptionInfo
-                 (claim/evidenced-node (make-claim "cash" 1M) [])))))
+                 (claim/evidenced-node (fx/make-claim "cash" 1M) [])))))

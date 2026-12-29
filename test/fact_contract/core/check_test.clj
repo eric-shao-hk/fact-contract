@@ -1,0 +1,123 @@
+(ns fact-contract.core.check-test
+  (:require
+   [clojure.spec.alpha :as s]
+   [clojure.test :refer [deftest is testing]]
+   [fact-contract.core.check :as check]
+   [fact-contract.core.claim :as claim]
+   [fact-contract.core.fixtures :as fx]))
+
+(defn- composed-cash
+  [cash-value]
+  (let [checking (claim/evidenced-node (fx/make-claim "checking" 2101.00M)
+                                       [(fx/ev-ref "checking-gl")])
+        savings (claim/evidenced-node (fx/make-claim "savings" 800.00M)
+                                      [(fx/ev-ref "savings-gl")])]
+    (claim/composed-node (fx/make-claim "cash" cash-value)
+                         fx/rule
+                         [checking savings])))
+
+(defn- compared-cash
+  [left-value right-value claim-value]
+  (let [ledger (claim/evidenced-node (fx/make-claim "ledger-cash" left-value)
+                                     [(fx/ev-ref "ledger-35")])
+        bank (claim/evidenced-node (fx/make-claim "bank-cash" right-value)
+                                   [(fx/ev-ref "bank-acct")])]
+    (claim/compared-node (fx/make-claim "proof-of-cash" claim-value)
+                         fx/difference-rule
+                         ledger
+                         bank)))
+
+(deftest composed-sum-check-passes
+  (let [result (check/check (composed-cash 2901.00M))]
+    (is (s/valid? ::check/check-result result))
+    (is (check/passed? result))
+    (is (not (check/failed? result)))
+    (is (not (check/unknown? result)))
+    (is (= :passed (:check/outcome result)))))
+
+(deftest composed-sum-check-fails-with-finding
+  (let [result (check/check (composed-cash 9999.00M))
+        finding (first (:check/findings result))]
+    (is (s/valid? ::check/check-result result))
+    (is (check/failed? result))
+    (is (= :failed (:check/outcome result)))
+    (is (= :mismatch (:finding/type finding)))
+    (is (= fx/rule (:finding/rule finding)))
+    (is (string? (:finding/question finding)))
+    (is (= #{"checking-gl" "savings-gl"}
+           (set (map :evidence/record-id (:finding/evidence-refs finding)))))))
+
+(deftest compared-difference-check-passes
+  (let [result (check/check (compared-cash 2901.00M 2901.00M 0M))]
+    (is (s/valid? ::check/check-result result))
+    (is (check/passed? result))))
+
+(deftest compared-difference-check-fails-with-finding
+  (let [result (check/check (compared-cash 2901.00M 2801.00M 0M))
+        finding (first (:check/findings result))]
+    (is (s/valid? ::check/check-result result))
+    (is (check/failed? result))
+    (is (= :mismatch (:finding/type finding)))
+    (is (= fx/difference-rule (:finding/rule finding)))
+    (is (= #{"ledger-35" "bank-acct"}
+           (set (map :evidence/record-id (:finding/evidence-refs finding)))))))
+
+(deftest check-propagates-structural-unknown
+  (let [checking (claim/evidenced-node (fx/make-claim "checking" 2101.00M)
+                                       [(fx/ev-ref "checking-gl")])
+        savings (claim/unknown-node (fx/make-claim "savings" nil)
+                                    :missing-gl-posting)
+        node (claim/composed-node (fx/make-claim "cash" 2901.00M)
+                                  fx/rule
+                                  [checking savings])
+        result (check/check node)]
+    (is (s/valid? ::check/check-result result))
+    (is (check/unknown? result))
+    (is (= :child-unknown (:check/reason result)))
+    (is (= fx/rule (:check/rule result)))))
+
+(deftest check-propagates-structural-exception
+  (let [checking (claim/evidenced-node (fx/make-claim "checking" 2101.00M)
+                                       [(fx/ev-ref "checking-gl")])
+        savings (claim/exception-node (fx/make-claim "savings" 800.00M)
+                                      fx/finding)
+        node (claim/composed-node (fx/make-claim "cash" 2901.00M)
+                                  fx/rule
+                                  [checking savings])
+        result (check/check node)]
+    (is (s/valid? ::check/check-result result))
+    (is (check/unknown? result))
+    (is (= :child-exception (:check/reason result)))))
+
+(deftest check-returns-unknown-for-missing-rule-evaluator
+  (let [rule (claim/rule {:id :composition/unknown
+                          :version "rule-v1"})
+        child (claim/evidenced-node (fx/make-claim "cash" 10M)
+                                    [(fx/ev-ref "cash-gl")])
+        node (claim/composed-node (fx/make-claim "total" 10M) rule [child])
+        result (check/check node)]
+    (is (s/valid? ::check/check-result result))
+    (is (check/unknown? result))
+    (is (= :missing-rule-evaluator (:check/reason result)))))
+
+(deftest check-returns-unknown-for-non-numeric-values
+  (let [child (claim/evidenced-node (fx/make-claim "mapping" #{:checking})
+                                    [(fx/ev-ref "mapping-1")])
+        node (claim/composed-node (fx/make-claim "mapping-total" 1M)
+                                  fx/rule
+                                  [child])
+        result (check/check node)]
+    (is (s/valid? ::check/check-result result))
+    (is (check/unknown? result))
+    (is (= :non-numeric-child-value (:check/reason result)))))
+
+(deftest check-rejects-non-checkable-or-invalid-node
+  (let [leaf (claim/evidenced-node (fx/make-claim "cash" 10M)
+                                   [(fx/ev-ref "cash-gl")])]
+    (is (false? (check/checkable? leaf)))
+    (is (thrown? clojure.lang.ExceptionInfo (check/check leaf)))
+    (is (thrown? clojure.lang.ExceptionInfo (check/check {})))))
+
+(deftest checkable-nodes-are-composed-and-compared
+  (is (check/checkable? (composed-cash 2901.00M)))
+  (is (check/checkable? (compared-cash 2901.00M 2901.00M 0M))))

@@ -6,9 +6,10 @@
   or an explicit exception. A ClaimNode pairs a Claim with its Basis and,
   recursively, its child ClaimNodes.
 
-  This namespace contains shapes and constructors only. Read-only operations
-  over claim nodes, such as drill-down status and evidence collection, live in
-  fact-contract.core.drill. There is no QuickBooks or Plaid vocabulary here."
+  This namespace contains shapes, specs, and constructors. Read-only traversal
+  over claim nodes lives in fact-contract.core.drill; rule execution and
+  CheckResult live in fact-contract.core.check. There is no QuickBooks or
+  Plaid vocabulary here."
   (:require [clojure.spec.alpha :as s]))
 
 ;; ==========
@@ -117,12 +118,23 @@
 
 (s/def :finding/type keyword?)
 (s/def :finding/message (s/and string? not-empty))
-(s/def :finding/evidence-refs (s/coll-of ::evidence-ref :kind vector?))
+(s/def :finding/rule ::rule)
+(s/def :finding/question (s/and string? not-empty))
+(s/def :finding/evidence-refs (s/coll-of ::evidence-ref :kind vector? :min-count 1))
 
 (s/def ::finding
-  (s/and (s/keys :req [:finding/type :finding/message]
-                 :opt [:finding/evidence-refs])
-         (fn [m] (every? #{:finding/type :finding/message :finding/evidence-refs} (keys m)))))
+  (s/and (s/keys :req [:finding/type
+                       :finding/message
+                       :finding/rule
+                       :finding/question
+                       :finding/evidence-refs])
+         (fn [m]
+           (every? #{:finding/type
+                     :finding/message
+                     :finding/rule
+                     :finding/question
+                     :finding/evidence-refs}
+                   (keys m)))))
 
 ;; ==========
 ;; Basis (branch-specific fields; no meaningless optional soup)
@@ -260,12 +272,18 @@
    "rule"))
 
 (defn finding
-  "Build a finding used inside an exception basis."
-  [{:keys [type message evidence-refs]}]
+  "Build a finding candidate for an exception basis or a failed check.
+
+  A finding must identify the failed rule, ask a question, and preserve at
+  least one evidence reference so an advisor can follow the path."
+  [{:keys [type message rule question evidence-refs]}]
   (ensure-valid!
    ::finding
-   (cond-> {:finding/type type :finding/message message}
-     (some? evidence-refs) (assoc :finding/evidence-refs (vec evidence-refs)))
+   {:finding/type type
+    :finding/message message
+    :finding/rule rule
+    :finding/question question
+    :finding/evidence-refs (vec evidence-refs)}
    "finding"))
 
 (defn- node
