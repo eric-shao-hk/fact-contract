@@ -3,10 +3,11 @@
 
   Reads are resolved from a dashboard graph built over the fixture databook
   and the configured evidence store. Unknown attributes are omitted so Fulcro
-  can mark them missing. Mutation dispatch will be added in a follow-up; for
-  now read queries are served only."
+  can mark them missing. Mutations dispatch to shared commands that write
+  through the configured store (memory or Datomic)."
   (:require
-   [fact-contract.databook-view :as view]))
+   [fact-contract.databook-view :as view]
+   [fact-contract.review-command :as review-command]))
 
 (defn dashboard-data
   [{:keys [databook store]}]
@@ -106,8 +107,31 @@
           {}
           query))
 
-(defn execute
-  "Execute an EQL request. Returns {:status n :body data}."
+(defn- mutation-request?
+  [query]
+  (and (vector? query)
+       (= 1 (count query))
+       (seq? (first query))
+       (symbol? (first (first query)))))
+
+(defn- execute-mutation
   [ctx query]
-  {:status 200
-   :body (execute-query ctx query)})
+  (let [expr (first query)
+        sym (first expr)
+        params (second expr)]
+    (case (name sym)
+      "save-finding-review"
+      (let [{:keys [status body]}
+            (review-command/create-finding-review! ctx params)]
+        {:status (if (= 201 status) 200 status)
+         :body (if (= 201 status) {} body)})
+      {:status 400
+       :body {:error (str "unknown mutation: " (name sym))}})))
+
+(defn execute
+  "Execute an EQL read or mutation request. Returns {:status n :body data}."
+  [ctx query]
+  (if (mutation-request? query)
+    (execute-mutation ctx query)
+    {:status 200
+     :body (execute-query ctx query)}))

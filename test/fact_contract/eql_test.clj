@@ -84,3 +84,45 @@
                               [{:ui/dashboard [{:ui/not-there [:a/b]}]}])]
     (is (= 200 (:status response)))
     (is (= {} (get-in response [:body :ui/dashboard])))))
+
+(deftest save-finding-review-mutation-updates-dashboard
+  (let [databook (fixture/fixture-databook)
+        store (review-store/memory-store)
+        finding (first (:databook/findings databook))
+        finding-id (:finding/id finding)
+        response (eql/execute
+                  {:databook databook :store store}
+                  [(list 'fact-contract.ui.core/save-finding-review
+                         {:finding-id finding-id
+                          :reviewer "advisor"
+                          :conclusion "open-item"
+                          :management-response "Support promised"
+                          :reviewed-at "2026-12-31T00:00:00Z"
+                          :review-id "eql-mutation-review"})])
+        dashboard (get-in (eql/execute {:databook databook :store store}
+                                       (dashboard-query))
+                          [:body :ui/dashboard])
+        updated-finding (first (filter #(= finding-id (:finding/id %))
+                                      (get-in dashboard
+                                              [:ui/databook :databook/findings])))
+        review (first (:finding/reviews updated-finding))]
+    (is (= 200 (:status response)))
+    (is (= {} (:body response)))
+    (is (= 1 (count (review-store/all-reviews store))))
+    (is (= :answered (:finding/status updated-finding)))
+    (is (= "eql-mutation-review" (:finding-review/id review)))
+    (is (= :current (:finding-review/status review)))
+    (is (= "Support promised" (:finding-review/management-response review)))))
+
+(deftest save-finding-review-mutation-rejects-unknown-finding
+  (let [databook (fixture/fixture-databook)
+        store (review-store/memory-store)
+        response (eql/execute
+                  {:databook databook :store store}
+                  [(list 'fact-contract.ui.core/save-finding-review
+                         {:finding-id "missing"
+                          :reviewer "advisor"
+                          :conclusion "exception"})])]
+    (is (= 404 (:status response)))
+    (is (= {:error "finding not found"} (:body response)))
+    (is (empty? (review-store/all-reviews store)))))

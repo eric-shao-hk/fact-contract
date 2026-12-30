@@ -7,9 +7,9 @@
    [cheshire.core :as json]
    [clojure.java.io :as io]
    [cognitect.transit :as transit]
-   [fact-contract.core.finding-review :as finding-review]
    [fact-contract.databook-view :as view]
    [fact-contract.eql :as eql]
+   [fact-contract.review-command :as review-command]
    [fact-contract.store.finding-review :as review-store])
   (:import
    (com.sun.net.httpserver HttpExchange HttpHandler HttpServer)
@@ -38,13 +38,6 @@
 
 (def ^:private fulcro-html
   (slurp (io/resource "public/fulcro.html")))
-
-(defn- conclusion-keyword
-  [value]
-  (cond
-    (keyword? value) value
-    (string? value) (keyword value)
-    :else value))
 
 (defn- send-ui-bundle
   [^HttpExchange exchange]
@@ -100,26 +93,14 @@
 (defn- create-finding-review!
   [databook store ^HttpExchange exchange]
   (try
-    (let [body (or (read-json-body exchange) {})
-          finding-id (:finding-id body)
-          finding (view/finding-by-id databook finding-id)]
-      (if-not finding
-        (send-json exchange 404 {:error "finding not found"})
-        (let [reviewed-at (or (:reviewed-at body) (str (Instant/now)))
-              review (finding-review/finding-review
-                      {:id (or (:review-id body)
-                               (str "finding-review-" (UUID/randomUUID)))
-                       :finding-id finding-id
-                       :reviewer (:reviewer body)
-                       :management-response (:management-response body)
-                       :response-evidence-refs
-                       (normalize-response-evidence-refs
-                        (:response-evidence-refs body))
-                       :conclusion (conclusion-keyword (:conclusion body))
-                       :reviewed-evidence-hashes (finding-review/evidence-hashes finding)
-                       :reviewed-at reviewed-at})]
-          (review-store/put-review! store review)
-          (send-json exchange 201 (view/review-entry databook review)))))
+    (let [input (or (read-json-body exchange) {})
+          {:keys [status entry body]}
+          (review-command/create-finding-review!
+           {:databook databook :store store}
+           input)]
+      (if (= 201 status)
+        (send-json exchange 201 entry)
+        (send-json exchange status body)))
     (catch Exception _
       (send-json exchange 400 {:error "invalid finding review"}))))
 

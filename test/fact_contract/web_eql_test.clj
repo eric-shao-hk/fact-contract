@@ -76,3 +76,66 @@
           (is (contains? (transit-read (.body response)) :error))))
       (finally
         (system/stop! system)))))
+
+(deftest eql-endpoint-handles-save-finding-review-mutation
+  (let [system (system/start! {:port 0})
+        port (get-in system [:fact-contract/web/server :port])
+        finding-id "9001|:forensics/period-end-manual-je|pattern-v1"]
+    (try
+      (let [{:keys [status body]}
+            (post-transit
+             port
+             [(list 'fact-contract.ui.core/save-finding-review
+                    {:finding-id finding-id
+                     :reviewer "advisor"
+                     :conclusion "open-item"
+                     :management-response "Support promised"
+                     :reviewed-at "2026-12-31T01:00:00Z"
+                     :review-id "web-eql-review-1"})])]
+        (is (= 200 status))
+        (is (= {} body)))
+      (let [{:keys [status body]} (post-transit port eql-query)
+            dashboard (get-in body [:ui/dashboard])
+            finding (first (filter #(= finding-id (:finding/id %))
+                                   (get-in dashboard
+                                           [:ui/databook :databook/findings])))]
+        (is (= 200 status))
+        (is (= :answered (:finding/status finding))))
+      (finally
+        (system/stop! system)))))
+
+(deftest eql-endpoint-works-with-datomic-store
+  (let [system (system/start!
+                {:port 0
+                 :store-backend :datomic
+                 :datomic {:server-type :datomic-local
+                           :system "fact-contract-eql-test"
+                           :storage-dir :mem
+                           :db-name (str "eql-" (System/nanoTime))}})
+        port (get-in system [:fact-contract/web/server :port])
+        finding-id "7001|:forensics/post-period-credit-memo|pattern-v1"]
+    (try
+      (let [{:keys [status body]}
+            (post-transit
+             port
+             [(list 'fact-contract.ui.core/save-finding-review
+                    {:finding-id finding-id
+                     :reviewer "datomic-advisor"
+                     :conclusion "exception"
+                     :management-response "Confirmed cutoff issue"
+                     :reviewed-at "2026-12-31T02:00:00Z"
+                     :review-id "web-eql-datomic-review"})])]
+        (is (= 200 status))
+        (is (= {} body)))
+      (let [{:keys [status body]} (post-transit port eql-query)
+            dashboard (get-in body [:ui/dashboard])
+            finding (first (filter #(= finding-id (:finding/id %))
+                                   (get-in dashboard
+                                           [:ui/databook :databook/findings])))]
+        (is (= 200 status))
+        (is (= "datomic"
+               (get-in dashboard [:ui/store-info :store/backend])))
+        (is (= 1 (get-in dashboard [:ui/store-info :databook/revision-count])))
+        (is (= :confirmed (:finding/status finding))))
+      (finally
+        (system/stop! system)))))
