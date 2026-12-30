@@ -1,0 +1,64 @@
+(ns fact-contract.system
+  "Integrant system for the first fixture-backed demo runtime.
+
+  Integrant owns application lifecycle only: config, fixture data book, HTTP
+  handler, and HTTP server. Domain, accounting, adapter, and forensic
+  namespaces remain pure functions and data."
+  (:require
+   [fact-contract.demo.fixture-databook :as fixture-databook]
+   [fact-contract.web :as web]
+   [integrant.core :as ig]))
+
+(defmethod ig/init-key :fact-contract/config
+  [_ config]
+  config)
+
+(defmethod ig/init-key :fact-contract/databook
+  [_ _]
+  (fixture-databook/fixture-databook))
+
+(defmethod ig/init-key :fact-contract/web/handler
+  [_ {:keys [databook]}]
+  (web/make-handler databook))
+
+(defmethod ig/init-key :fact-contract/web/server
+  [_ {:keys [handler config]}]
+  (web/start-server handler (:port config)))
+
+(defmethod ig/halt-key! :fact-contract/web/server
+  [_ server-info]
+  (web/stop-server server-info))
+
+(defn system-config
+  "Build the Integrant config map for the fixture demo."
+  ([] (system-config {}))
+  ([{:keys [port] :or {port 8080}}]
+   {:fact-contract/config {:port port}
+    :fact-contract/databook {}
+    :fact-contract/web/handler {:databook (ig/ref :fact-contract/databook)}
+    :fact-contract/web/server {:handler (ig/ref :fact-contract/web/handler)
+                               :config (ig/ref :fact-contract/config)}}))
+
+(defn start!
+  ([] (start! {}))
+  ([opts]
+   (ig/init (system-config opts))))
+
+(defn stop!
+  [system]
+  (ig/halt! system)
+  nil)
+
+(defn -main
+  [& args]
+  (let [port (if-let [arg (first args)]
+               (Integer/parseInt arg)
+               8080)
+        system (start! {:port port})
+        actual-port (get-in system [:fact-contract/web/server :port])
+        url (str "http://localhost:" actual-port)]
+    (println (str "Fact Contract fixture demo running at " url))
+    (.addShutdownHook (Runtime/getRuntime)
+                      (Thread. (reify Runnable
+                                 (run [_] (stop! system)))))
+    @(promise)))

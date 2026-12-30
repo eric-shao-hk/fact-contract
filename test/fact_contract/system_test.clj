@@ -1,0 +1,31 @@
+(ns fact-contract.system-test
+  (:require
+   [cheshire.core :as json]
+   [clojure.test :refer [deftest is testing]]
+   [fact-contract.system :as system]))
+
+(deftest fixture-demo-system-starts-and-serves-databook
+  (let [system (system/start! {:port 0})
+        port (get-in system [:fact-contract/web/server :port])]
+    (try
+      (testing "API returns the fixture data book"
+        (let [body (slurp (str "http://localhost:" port "/api/databook"))
+              data (json/parse-string body true)]
+          (is (= "Fact Contract Fixture Data Book" (:databook/title data)))
+          (is (= "fixture" (name (:databook/mode data))))
+          (is (true? (:databook/synthetic data)))
+          (is (= 2 (get-in data [:databook/counts :claims])))
+          (is (= 5 (get-in data [:databook/counts :findings])))
+          (is (= "passed" (name (get-in data [:databook/proof-of-cash
+                                              :proof-of-cash/outcome]))))
+          (is (= #{"period-end-round-manual-je"
+                   "revenue-ar-cash-divergence"
+                   "post-period-credit-memo"
+                   "period-end-invoice-uncollected"}
+                 (set (map (comp name :finding/type)
+                           (:databook/findings data)))))))
+      (testing "HTML page is served"
+        (is (re-find #"Fact Contract Fixture Data Book"
+                     (slurp (str "http://localhost:" port "/")))))
+      (finally
+        (system/stop! system)))))
