@@ -612,6 +612,10 @@ clojure -M:demo
   lifecycle
 - synthetic fixtures live in `dev/resources/fixtures/`
 - no QBO/Plaid login, tokens, network, Datomic, or Fulcro yet
+- fixture data book includes a synthetic Cash drill tree:
+  Cash -> Checking/Savings -> GL posting claims -> evidence refs, with a
+  passed CheckReport; the page renders expandable nodes with rule/status and
+  evidence chips
 - fixture data book includes current and stale claim review examples
   (`:databook/reviews`, `:databook/review-summary`) to exercise the review
   version/stale concept in the demo

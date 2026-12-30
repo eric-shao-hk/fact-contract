@@ -34,6 +34,30 @@ Show the top of the page:
 - 2 claim reviews (current + stale)
 - proof-of-cash overall = passed
 
+* 2.5 Show drill-down
+
+Scroll to the Drill-down section. The page shows an expandable claim tree:
+
+```text
+Cash = 2,000.00
+├─ composed: composition/sum
+├─ Checking = 1,200.00
+│  ├─ Checking opening +1,000.00
+│  ├─ Checking deposit +500.00
+│  └─ Checking withdrawal -300.00
+└─ Savings = 800.00
+   ├─ Savings opening +600.00
+   └─ Savings deposit +200.00
+```
+
+Each GL posting leaf has an evidence chip (source tier, record type, record id).
+The tree header shows the CheckReport outcome `passed · 3 checks`.
+
+Say:
+
+“Every level is a ClaimNode: figure → account → GL posting → EvidenceRef.
+Expand any node to see why it exists and where its evidence lives.”
+
 * 3. Show the four forensic findings
 
 The fixture data produces five finding candidates:
