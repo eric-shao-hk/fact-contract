@@ -1,9 +1,10 @@
 (ns fact-contract.ui.core
-  "Minimal Fulcro application shell served at /fulcro.
+  "Fulcro application served at /fulcro.
 
   The fixture demo page at / remains the vanilla fallback while this UI grows
   incrementally over the existing JSON API."
   (:require
+   [com.fulcrologic.fulcro.algorithms.merge :as merge]
    [com.fulcrologic.fulcro.application :as app]
    [com.fulcrologic.fulcro.components :as comp :refer [defsc]]
    [com.fulcrologic.fulcro.dom :as dom]
@@ -13,23 +14,107 @@
   (-> (app/fulcro-app)
       (with-react18)))
 
-(defsc Root [this {:ui/keys [message]}]
-  {:query [:ui/message]
-   :initial-state {:ui/message "Fulcro shell is running."}}
-  (dom/div {:className "fulcro-shell"}
-    (dom/header {:className "shell-header"}
-      (dom/div {:className "shell-kicker"} "FACT CONTRACT")
-      (dom/h1 "Forensic due diligence UI")
-      (dom/p message)
-      (dom/p {:className "shell-note"}
-        "This is the Fulcro app shell. The classic fixture demo remains at "
-        (dom/a {:href "/"} "the fallback page")
-        "."))))
+(defn- json->clj
+  [data]
+  (js->clj data :keywordize-keys true))
+
+(defn- get-json
+  [path]
+  (-> (js/fetch path)
+      (.then (fn [response]
+               (when-not (.-ok response)
+                 (throw (js/Error. (str "Request failed: " path))))
+               (.json response)))
+      (.then json->clj)))
+
+(declare Root)
+
+(defn merge-root!
+  [data]
+  (merge/merge! app data (comp/get-query Root)))
+
+(defn load-databook!
+  []
+  (merge-root! {:ui/loading? true :ui/error nil})
+  (-> (get-json "/api/databook")
+      (.then (fn [databook]
+               (merge-root! {:ui/databook databook
+                             :ui/loading? false
+                             :ui/error nil})))
+      (.catch (fn [error]
+                (merge-root! {:ui/loading? false
+                              :ui/error (or (.-message error) (str error))})))))
+
+(defn- status-class
+  [status]
+  (-> (or status "open")
+      str
+      (.toLowerCase)))
+
+(defsc Summary [this {:ui/keys [databook loading? error]}]
+  {:query [:ui/loading? :ui/error :ui/databook]
+   :ident (fn [] [:component/id :summary])}
+  (let [counts (or (:databook/counts databook) {})
+        poc (or (:databook/proof-of-cash databook) {})
+        cards [["Claims" (or (:claims counts) 0)]
+               ["Drill trees" (count (:databook/drill-trees databook))]
+               ["Findings" (or (:findings counts) 0)]
+               ["Claim reviews" (or (:reviews counts) 0)]
+               ["Proof of cash" (or (:proof-of-cash/outcome poc) "—")]]]
+    (cond
+      loading? (dom/p {:className "muted"} "Loading data book…")
+      error (dom/p {:className "muted"} (str "Could not load data book: " error))
+      :else
+      (dom/div {:className "cards"}
+        (mapv (fn [[label value]]
+                (dom/div {:className "card" :key label}
+                  (dom/div {:className "label"} label)
+                  (dom/div {:className "value"} (str value))))
+              cards)))))
+
+(def ui-summary (comp/factory Summary))
+
+(defn- header-badges
+  [databook]
+  (let [mode (or (:databook/mode databook) "unknown")
+        synthetic? (true? (:databook/synthetic databook))]
+    (dom/div {:className "badges"}
+      (dom/span {:className "badge"} (str mode " mode"))
+      (dom/span {:className "badge"} (if synthetic? "synthetic fixtures" "live"))
+      (dom/span {:className "badge"} "read-only"))))
+
+(defsc Root [this {:ui/keys [databook loading? error]}]
+  {:query [:ui/loading? :ui/error :ui/databook]
+   :initial-state {:ui/loading? true
+                   :ui/error nil
+                   :ui/databook nil}}
+  (let [title (or (:databook/title databook) "Fact Contract Fixture Data Book")
+        mode (or (:databook/mode databook) "unknown")]
+    (dom/div {:className "app-shell"}
+      (dom/header {}
+        (dom/div {}
+          (dom/h1 {}
+            "Fact Contract "
+            (dom/span {:className "muted"} "— Forensic Due Diligence Demo"))
+          (dom/div {:className "sub"}
+            "Claim-first evidence, accounting roll-forward, and forensic finding candidates for financial due diligence.")
+          (dom/div {:className "sub"}
+            (dom/span {:className "muted"} title)))
+        (header-badges databook))
+      (dom/main {}
+        (dom/section {}
+          (ui-summary {:ui/databook databook :ui/loading? loading? :ui/error error})))
+      (dom/footer {}
+        "Synthetic fixture data. "
+        (dom/a {:href "/"} "Open the classic fixture page")
+        " · Store mode: "
+        (dom/code {} mode)))))
 
 (defn ^:export init
   "Entry point used by the shadow-cljs browser build."
   []
-  (app/mount! app Root "app"))
+  (app/mount! app Root "app")
+  (load-databook!))
 
 (defn ^:export refresh
   "Called by shadow-cljs after hot code reload during development."
