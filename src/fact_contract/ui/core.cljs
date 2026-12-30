@@ -38,10 +38,14 @@
   (merge-root! {:ui/error nil})
   (-> (js/Promise.all
        (to-array [(get-json "/api/databook")
-                  (get-json "/api/finding-reviews")]))
-      (.then (fn [[databook review-list]]
+                  (get-json "/api/finding-reviews")
+                  (get-json "/api/store/info")
+                  (get-json "/api/databook/history")]))
+      (.then (fn [[databook review-list store-info history]]
                (merge-root! {:ui/databook databook
                              :ui/finding-reviews (:finding-reviews review-list)
+                             :ui/store-info store-info
+                             :ui/store-history (:databook/revisions history)
                              :ui/loading? false
                              :ui/error nil})))
       (.catch (fn [error]
@@ -129,13 +133,54 @@
       (render-drill-node (:drill/root tree) 0))))
 
 (defn- header-badges
-  [databook]
+  [databook store-info]
   (let [mode (or (:databook/mode databook) "unknown")
+        backend (or (:store/backend store-info) "unknown")
         synthetic? (true? (:databook/synthetic databook))]
     (dom/div {:className "badges"}
       (dom/span {:className "badge"} (str mode " mode"))
       (dom/span {:className "badge"} (if synthetic? "synthetic fixtures" "live"))
+      (dom/span {:className "badge"} (str backend " store"))
       (dom/span {:className "badge"} "read-only"))))
+
+(defn- short-hash
+  [hash]
+  (when (string? hash)
+    (if (> (count hash) 16)
+      (str (subs hash 0 16) "…")
+      hash)))
+
+(defn- render-store-history
+  [store-info store-history]
+  (let [backend (or (:store/backend store-info) "unknown")
+        revisions (or store-history [])]
+    (dom/div {:className "drill-tree"}
+      (dom/div {:className "drill-head"}
+        (dom/strong {} "Evidence store")
+        (dom/span {:className "status"} (str backend)))
+      (dom/div {:className "meta"}
+        (str "Databook: " (or (:databook/id store-info) "—")
+             " · revisions: " (count revisions)))
+      (if (seq revisions)
+        (mapv (fn [revision]
+                (dom/div {:className "review-history-item"
+                          :key (str (:databook/revision-id revision))}
+                  (dom/div {:className "line"}
+                    (dom/strong {} (str (:databook/title revision)))
+                    (dom/span {:className "status passed"}
+                      (str (:databook/mode revision))))
+                  (dom/div {:className "meta"}
+                    (str "Stored " (:databook/stored-at revision)
+                         " · hash " (short-hash
+                                     (:databook/content-hash revision))))
+                  (dom/div {:className "meta"}
+                    (str "Findings: "
+                         (get-in revision [:databook/counts :findings] 0)
+                         " · Claims: "
+                         (get-in revision [:databook/counts :claims] 0)))))
+              revisions)
+        (dom/p {:className "muted"}
+          "In-memory store: finding reviews and databook revisions reset on restart.")))))
 
 (defn- render-proof-of-cash
   [poc]
@@ -317,13 +362,17 @@
           (if saving? "Saving…" "Save review")))
       (render-review-history reviews))))
 
-(defsc Root [this {:ui/keys [databook finding-reviews loading? error saving notice action-error]}]
+(defsc Root [this {:ui/keys [databook finding-reviews store-info store-history
+                             loading? error saving notice action-error]}]
   {:query [:ui/loading? :ui/error :ui/databook :ui/finding-reviews
+           :ui/store-info :ui/store-history
            :ui/saving :ui/notice :ui/action-error]
    :initial-state {:ui/loading? true
                    :ui/error nil
                    :ui/databook nil
                    :ui/finding-reviews []
+                   :ui/store-info nil
+                   :ui/store-history []
                    :ui/saving nil
                    :ui/notice nil
                    :ui/action-error nil}}
@@ -339,7 +388,7 @@
             "Claim-first evidence, accounting roll-forward, and forensic finding candidates for financial due diligence.")
           (dom/div {:className "sub"}
             (dom/span {:className "muted"} title)))
-        (header-badges databook))
+        (header-badges databook store-info))
       (dom/main {}
         (dom/section {}
           (ui-summary {:ui/databook databook :ui/loading? loading? :ui/error error}))
@@ -382,6 +431,14 @@
                         findings)
                   (dom/p {:className "muted"} "No findings."))))))
         (dom/section {}
+          (dom/h2 {} "Evidence store "
+            (dom/span {:className "muted"}
+              "— store backend and persisted databook revisions"))
+          (cond
+            loading? (dom/p {:className "muted"} "Loading store info…")
+            error (dom/p {:className "muted"} (str "Could not load store info: " error))
+            :else (render-store-history store-info store-history)))
+        (dom/section {}
           (dom/h2 {} "Proof of cash")
           (cond
             loading? (dom/p {:className "muted"} "Loading proof of cash…")
@@ -410,8 +467,10 @@
       (dom/footer {}
         "Synthetic fixture data. "
         (dom/a {:href "/"} "Open the classic fixture page")
-        " · Store mode: "
-        (dom/code {} mode)))))
+        " · Data: "
+        (dom/code {} mode)
+        " · Store: "
+        (dom/code {} (or (:store/backend store-info) "unknown"))))))
 
 (defn ^:export init
   "Entry point used by the shadow-cljs browser build."
