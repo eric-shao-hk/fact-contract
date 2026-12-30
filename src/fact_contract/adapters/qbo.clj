@@ -9,6 +9,7 @@
    [fact-contract.adapters.evidence :as evidence]
    [fact-contract.core.claim :as claim]))
 
+
 (def default-claim-version "qbo-trial-balance-v1")
 
 (defn- invalid!
@@ -83,3 +84,94 @@
             :provenance :qbo-trial-balance
             :version (or claim-version default-claim-version)})]
     (claim/evidenced-node c [ref])))
+
+(defn- parse-entity-amount
+  [value field row]
+  (cond
+    (number? value) (bigdec value)
+    (and (string? value) (not (str/blank? value)))
+    (try
+      (bigdec (str/trim value))
+      (catch NumberFormatException _
+        (invalid! (str "Invalid QBO JournalEntry " field)
+                  {:field field :value value :row row})))
+    :else
+    (invalid! (str "Missing QBO JournalEntry " field)
+              {:field field :value value :row row})))
+
+(defn- parse-posting-type
+  [value row]
+  (case value
+    "Debit" :debit
+    "Credit" :credit
+    (invalid! "Invalid QBO JournalEntry PostingType"
+              {:posting-type value :row row})))
+
+(defn- normalize-journal-line
+  [raw-line row]
+  (when-not (= "JournalEntryLineDetail" (:DetailType raw-line))
+    (invalid! "Unsupported QBO JournalEntry line DetailType"
+              {:detail-type (:DetailType raw-line) :line raw-line :row row}))
+  (let [detail (:JournalEntryLineDetail raw-line)
+        account-ref (:AccountRef detail)
+        account-id (some-> (:value account-ref) str)]
+    (when-not (and (string? account-id) (not-empty account-id))
+      (invalid! "Missing QBO JournalEntry AccountRef value"
+                {:line raw-line :row row}))
+    (let [amount (parse-entity-amount (:Amount raw-line) "line Amount" raw-line)
+          posting-type (parse-posting-type (:PostingType detail) raw-line)]
+      (when (neg? amount)
+        (invalid! "QBO JournalEntry line Amount must be non-negative"
+                  {:amount amount :line raw-line}))
+      {:line/account-id account-id
+       :line/account-name (or (not-empty (str (:name account-ref "")))
+                              account-id)
+       :line/posting-type posting-type
+       :line/amount amount
+       :line/description (or (:Description raw-line) "")})))
+
+(defn normalize-journal-entry
+  "Normalize one raw QBO JournalEntry row into a plain accounting record.
+
+  Raw row keys follow QBO entity naming: :Id, :TxnDate, :PrivateNote, :Line
+  with :Amount, :DetailType, and :JournalEntryLineDetail. Returns a balanced
+  check boolean and an EvidenceRef to the raw record; it does not decide
+  whether the entry is suspicious."
+  [{:keys [snapshot row]}]
+  (when-not (map? row)
+    (invalid! "QBO JournalEntry row must be a map" {:row row}))
+  (let [entry-id (some-> (:Id row) str)]
+    (when-not (and (string? entry-id) (not-empty entry-id))
+      (invalid! "Missing QBO JournalEntry Id" {:row row}))
+    (let [txn-date (:TxnDate row)]
+      (when-not (and (string? txn-date) (not-empty txn-date))
+        (invalid! "Missing QBO JournalEntry TxnDate" {:row row}))
+      (let [raw-lines (:Line row)]
+        (when-not (and (sequential? raw-lines) (seq raw-lines))
+          (invalid! "QBO JournalEntry requires at least one Line" {:row row}))
+        (let [lines (mapv #(normalize-journal-line % row) raw-lines)
+              total-debit (reduce + 0M
+                                  (map :line/amount
+                                       (filter #(= :debit (:line/posting-type %))
+                                               lines)))
+              total-credit (reduce + 0M
+                                   (map :line/amount
+                                        (filter #(= :credit (:line/posting-type %))
+                                                lines)))
+              ref (evidence/evidence-ref
+                   {:snapshot snapshot
+                    :source :ledger
+                    :source-tier :internal
+                    :record-type :qbo-journal-entry
+                    :record-id entry-id
+                    :record row
+                    :locator {:journal-entry-id entry-id}})]
+          {:journal-entry/id entry-id
+           :journal-entry/txn-date txn-date
+           :journal-entry/memo (or (:PrivateNote row) "")
+           :journal-entry/lines lines
+           :journal-entry/total-debit total-debit
+           :journal-entry/total-credit total-credit
+           :journal-entry/balanced? (== total-debit total-credit)
+           :journal-entry/evidence-ref ref})))))
+
