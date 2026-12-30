@@ -16,6 +16,9 @@
           (is (true? (:databook/synthetic data)))
           (is (= 2 (get-in data [:databook/counts :claims])))
           (is (= 5 (get-in data [:databook/counts :findings])))
+          (is (= 2 (get-in data [:databook/counts :reviews])))
+          (is (= "current"
+                 (:review/status (first (:databook/reviews data)))))
           (is (= "passed" (name (get-in data [:databook/proof-of-cash
                                               :proof-of-cash/outcome]))))
           (is (= #{"period-end-round-manual-je"

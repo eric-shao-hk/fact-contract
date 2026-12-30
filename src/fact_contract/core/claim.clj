@@ -114,6 +114,12 @@
   (s/and (s/keys :req [:rule/id :rule/version] :opt [:rule/params])
          (fn [m] (every? #{:rule/id :rule/version :rule/params} (keys m)))))
 
+;; Findings have two roles:
+;; 1. an exception-node basis finding attached to a claim whose check failed;
+;; 2. a standalone forensic finding candidate (for example from a pattern
+;;    over transaction records).
+;; Standalone findings are not ClaimNodes; they carry their own rule,
+;; question, evidence refs, and status and are reviewed at the finding layer.
 (s/def :finding/id (s/and string? not-empty))
 (s/def :finding/type keyword?)
 (s/def :finding/message (s/and string? not-empty))

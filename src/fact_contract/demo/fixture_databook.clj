@@ -12,6 +12,8 @@
    [fact-contract.adapters.plaid :as plaid]
    [fact-contract.adapters.qbo :as qbo]
    [fact-contract.core.claim :as claim]
+   [fact-contract.core.drill :as drill]
+   [fact-contract.core.review :as review]
    [fact-contract.core.scope :as scope]
    [fact-contract.forensics.manual-journal-entry :as manual-je]
    [fact-contract.forensics.period-end-invoice-uncollected :as uncollected]
@@ -261,17 +263,56 @@
      :proof-of-cash/evidence-version (get-in result [:proof-of-cash/bridge-report
                                                      :check-report/evidence-version])}))
 
+
+
+(defn- demo-reviews
+  [claims]
+  (if-let [node (first (filter #(= "demo-qbo-checking-balance"
+                                   (get-in % [:claim-node/claim :claim/id]))
+                               claims))]
+    (let [claim (:claim-node/claim node)
+          base {:target-claim-id (:claim/id claim)
+                :reviewer "demo-advisor"
+                :conclusion :no-exception
+                :reviewed-evidence-hashes (drill/evidence-hashes node)
+                :reviewed-at "2026-12-30T00:00:00Z"}
+          current-review (review/review
+                          (assoc base
+                                 :id "demo-review-qbo-checking-current"
+                                 :target-claim-version (:claim/version claim)))
+          stale-review (review/review
+                        (assoc base
+                               :id "demo-review-qbo-checking-stale"
+                               :target-claim-version "2026-10"))
+          summarize (fn [r]
+                      {:review/id (:review/id r)
+                       :review/target-claim-id (:review/target-claim-id r)
+                       :review/target-claim-version (:review/target-claim-version r)
+                       :review/reviewer (:review/reviewer r)
+                       :review/conclusion (:review/conclusion r)
+                       :review/reviewed-at (:review/reviewed-at r)
+                       :review/status (review/review-status r node)})]
+      [(summarize current-review) (summarize stale-review)])
+    []))
+
 (defn fixture-databook
   "Build the synthetic fixture data book used by the demo runtime."
   []
   (let [claims (load-account-claims)
         findings (load-findings)
-        poc (demo-proof-of-cash)]
+        poc (demo-proof-of-cash)
+        reviews (demo-reviews claims)
+        review-statuses (frequencies (map :review/status reviews))]
     {:databook/title "Fact Contract Fixture Data Book"
      :databook/mode :fixture
      :databook/synthetic true
      :databook/counts {:claims (count claims)
-                       :findings (count findings)}
+                       :findings (count findings)
+                       :reviews (count reviews)}
      :databook/claims (mapv claim-summary claims)
      :databook/findings findings
+     :databook/reviews reviews
+     :databook/review-summary {:current (get review-statuses :current 0)
+                               :stale (get review-statuses :stale 0)
+                               :target-mismatch (get review-statuses :target-mismatch 0)}
      :databook/proof-of-cash poc}))

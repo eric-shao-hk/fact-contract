@@ -298,6 +298,16 @@ The system only produces finding candidates; it does not automatically become
 a fraud conclusion. A passed check also does not mean the claim is externally
 corroborated.
 
+Findings have two distinct roles:
+
+- an exception-node basis finding attached to a claim whose check failed;
+- a standalone forensic finding candidate produced by a pattern over
+  transaction sources.
+
+Standalone forensic findings are not ClaimNodes. They keep their own rule,
+question, evidence references, and lifecycle status and are reviewed at the
+finding/workflow layer; exception findings remain attached to their claim node.
+
 ** 5.5 Review
 
 A review binds:
@@ -596,6 +606,9 @@ clojure -M:demo
   lifecycle
 - synthetic fixtures live in `dev/resources/fixtures/`
 - no QBO/Plaid login, tokens, network, Datomic, or Fulcro yet
+- fixture data book includes current and stale claim review examples
+  (`:databook/reviews`, `:databook/review-summary`) to exercise the review
+  version/stale concept in the demo
 
 
 Build the UI only after the claim/evidence API is stable.
