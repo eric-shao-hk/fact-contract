@@ -118,6 +118,23 @@
     .muted { color: var(--muted); }
     footer { padding: 1.5rem clamp(1rem, 4vw, 3.5rem) 3rem; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--border); }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #a5f3fc; }
+    .status.supported, .status.passed { color: var(--good); }
+    .drill-tree {
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.1rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,.16);
+    }
+    .drill-head { display: flex; justify-content: space-between; gap: .7rem; align-items: center; margin-bottom: .6rem; flex-wrap: wrap; }
+    .drill-node { margin: .35rem 0 .35rem .15rem; }
+    .drill-node summary { cursor: pointer; display: flex; gap: .55rem; align-items: baseline; flex-wrap: wrap; padding: .25rem 0; }
+    .drill-node summary::marker { color: var(--accent); }
+    .drill-label { font-weight: 650; }
+    .drill-value { color: var(--accent); font-weight: 700; }
+    .kind { color: var(--muted); font-size: .75rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .drill-body { margin-left: 1.15rem; padding-left: .8rem; border-left: 1px dashed var(--border); }
+    .drill-body .drill-node { margin-top: .2rem; }
     @media (max-width: 760px) {
       .review-form { grid-template-columns: 1fr; }
     }
@@ -135,6 +152,11 @@
 <main>
   <section>
     <div class="cards" id="summary"></div>
+  </section>
+
+  <section>
+    <h2>Drill-down <span class="muted">— reported figure → accounts → GL postings → evidence refs</span></h2>
+    <div id="drill-trees">Loading…</div>
   </section>
 
   <section>
@@ -180,6 +202,7 @@
     const poc = data["databook/proof-of-cash"] || {};
     const cards = [
       ["Claims", counts.claims ?? 0],
+      ["Drill trees", (data["databook/drill-trees"] || []).length],
       ["Findings", counts.findings ?? 0],
       ["Claim reviews", counts.reviews ?? 0],
       ["Proof of cash", poc["proof-of-cash/outcome"] ?? "—"]
@@ -197,6 +220,54 @@
       `<span class="badge">${esc(synthetic)}</span>`,
       `<span class="badge">read-only</span>`
     ].join("");
+  }
+
+  function renderDrillNode(node, depth) {
+    const kind = node["drill/basis-kind"] || "";
+    const status = node["drill/status"] || "";
+    const rule = node["drill/rule"];
+    const refs = node["drill/evidence-refs"] || [];
+    const children = node["drill/children"] || [];
+    const openAttr = depth < 2 ? " open" : "";
+    const ruleText = rule ? ` · rule ${esc(rule["rule/id"])} ${esc(rule["rule/version"])}` : "";
+    const evidenceHtml = refs.length
+      ? `<div class="chips evidence">${refs.map((ev) =>
+          chip(`${ev["evidence/source-tier"]} · ${ev["evidence/record-type"]}:${ev["evidence/record-id"]}`)
+        ).join("")}</div>`
+      : "";
+    const childrenHtml = children.map((child) => renderDrillNode(child, depth + 1)).join("");
+    return `<details class="drill-node"${openAttr}>
+      <summary>
+        <span class="drill-label">${esc(node["drill/label"])}</span>
+        <span class="drill-value">= ${esc(node["drill/value"])}</span>
+        <span class="kind">${esc(kind)}</span>
+        <span class="status ${esc(statusClass(status))}">${esc(status)}</span>
+      </summary>
+      <div class="drill-body">
+        <div class="meta">${esc(node["drill/claim-id"])} · ${esc(node["drill/assertion"])}${ruleText}</div>
+        ${evidenceHtml}
+        ${childrenHtml}
+      </div>
+    </details>`;
+  }
+
+  function renderDrillTrees(data) {
+    const trees = data["databook/drill-trees"] || [];
+    const target = document.getElementById("drill-trees");
+    if (!trees.length) {
+      target.innerHTML = `<p class="muted">No drill trees.</p>`;
+      return;
+    }
+    target.innerHTML = trees.map((tree) => {
+      const report = tree["drill/check-report"] || {};
+      return `<div class="drill-tree">
+        <div class="drill-head">
+          <strong>${esc(tree["drill/title"])}</strong>
+          <span class="status ${esc(statusClass(report["check-report/outcome"]))}">${esc(report["check-report/outcome"])} · ${esc(report["check-report/result-count"])} checks</span>
+        </div>
+        ${renderDrillNode(tree["drill/root"], 0)}
+      </div>`;
+    }).join("");
   }
 
   function renderFindings(data) {
@@ -319,6 +390,7 @@
     const response = await fetch("/api/databook");
     const data = await response.json();
     renderSummary(data);
+    renderDrillTrees(data);
     renderFindings(data);
     renderProofOfCash(data);
     renderClaims(data);

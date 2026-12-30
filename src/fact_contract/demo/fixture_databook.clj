@@ -11,6 +11,7 @@
    [fact-contract.adapters.evidence :as ev]
    [fact-contract.adapters.plaid :as plaid]
    [fact-contract.adapters.qbo :as qbo]
+   [fact-contract.core.check :as check]
    [fact-contract.core.claim :as claim]
    [fact-contract.core.drill :as drill]
    [fact-contract.core.review :as review]
@@ -265,6 +266,118 @@
 
 
 
+(defn- ledger-posting-node
+  [id label value record-id account-id]
+  (let [ref (ev/evidence-ref
+             {:snapshot demo-snapshot
+              :source :ledger
+              :source-tier :internal
+              :record-type :demo-general-ledger-row
+              :record-id record-id
+              :record {:id record-id
+                       :account-id account-id
+                       :amount value
+                       :label label
+                       :txn-date "2026-11-30"}})
+        c (claim/claim
+           {:id id
+            :label label
+            :value value
+            :owner :management
+            :assertion :recorded-composition
+            :scope as-of-scope
+            :provenance :demo-fixture
+            :version "2026-11"})]
+    (claim/evidenced-node c [ref])))
+
+(defn- composed-claim-node
+  [id label value children]
+  (claim/composed-node
+   (claim/claim
+    {:id id
+     :label label
+     :value value
+     :owner :management
+     :assertion :recorded-composition
+     :scope as-of-scope
+     :provenance :demo-rollup
+     :version "2026-11"})
+   (claim/rule {:id :composition/sum :version "rule-v1"})
+   children))
+
+(defn- demo-cash-drill-node
+  []
+  (let [checking-postings
+        [(ledger-posting-node "demo-gl-checking-opening" "Checking opening"
+                              1000.00M "gl-checking-opening-1" "35")
+         (ledger-posting-node "demo-gl-checking-deposit" "Checking deposit"
+                              500.00M "gl-checking-deposit-1" "35")
+         (ledger-posting-node "demo-gl-checking-withdrawal" "Checking withdrawal"
+                              -300.00M "gl-checking-withdrawal-1" "35")]
+        savings-postings
+        [(ledger-posting-node "demo-gl-savings-opening" "Savings opening"
+                              600.00M "gl-savings-opening-1" "36")
+         (ledger-posting-node "demo-gl-savings-deposit" "Savings deposit"
+                              200.00M "gl-savings-deposit-1" "36")]
+        checking-node (composed-claim-node "demo-drill-checking" "Checking"
+                                            1200.00M checking-postings)
+        savings-node (composed-claim-node "demo-drill-savings" "Savings"
+                                           800.00M savings-postings)]
+    (composed-claim-node "demo-drill-cash" "Cash" 2000.00M
+                         [checking-node savings-node])))
+
+(defn- evidence-summary
+  [ref]
+  (select-keys ref [:evidence/source
+                    :evidence/source-tier
+                    :evidence/record-type
+                    :evidence/record-id
+                    :evidence/captured-at
+                    :evidence/content-hash]))
+
+(defn- drill-node-summary
+  [node]
+  (let [claim (:claim-node/claim node)
+        basis (:claim-node/basis node)
+        kind (:basis/kind basis)
+        rule (:basis/rule basis)
+        children (case kind
+                   :composed (mapv drill-node-summary (:basis/children basis))
+                   :compared [(drill-node-summary (:basis/left basis))
+                              (drill-node-summary (:basis/right basis))]
+                   [])
+        evidence-refs (case kind
+                        :evidenced (mapv evidence-summary
+                                         (:basis/evidence-refs basis))
+                        :exception (mapv evidence-summary
+                                         (get-in basis [:basis/finding
+                                                        :finding/evidence-refs]
+                                                 []))
+                        [])]
+    {:drill/claim-id (:claim/id claim)
+     :drill/label (:claim/label claim)
+     :drill/value (:claim/value claim)
+     :drill/assertion (:claim/assertion claim)
+     :drill/owner (:claim/owner claim)
+     :drill/scope (:claim/scope claim)
+     :drill/basis-kind kind
+     :drill/rule (when rule
+                   {:rule/id (:rule/id rule)
+                    :rule/version (:rule/version rule)})
+     :drill/status (drill/status node)
+     :drill/evidence-refs evidence-refs
+     :drill/children children}))
+
+(defn- demo-drill-trees
+  []
+  (let [root (demo-cash-drill-node)
+        report (check/check-tree root)]
+    [{:drill/tree-id "demo-cash-rollup"
+      :drill/title "Cash → Accounts → GL postings → Evidence"
+      :drill/root (drill-node-summary root)
+      :drill/check-report {:check-report/outcome (:check-report/outcome report)
+                           :check-report/result-count (count (:check-report/results report))}}]))
+
 (defn- demo-reviews
   [claims]
   (if-let [node (first (filter #(= "demo-qbo-checking-balance"
@@ -302,6 +415,7 @@
         findings (load-findings)
         poc (demo-proof-of-cash)
         reviews (demo-reviews claims)
+        drill-trees (demo-drill-trees)
         review-statuses (frequencies (map :review/status reviews))]
     {:databook/title "Fact Contract Fixture Data Book"
      :databook/mode :fixture
@@ -310,6 +424,7 @@
                        :findings (count findings)
                        :reviews (count reviews)}
      :databook/claims (mapv claim-summary claims)
+     :databook/drill-trees drill-trees
      :databook/findings findings
      :databook/reviews reviews
      :databook/review-summary {:current (get review-statuses :current 0)
