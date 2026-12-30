@@ -150,7 +150,9 @@ Namespace roots:
 - =fact-contract.core.check= — rule evaluation returning CheckResult and
   recursive CheckReport (:passed / :failed / :unknown).
 - =fact-contract.core.review= — advisor review conclusions and stale
-  detection.
+  detection for claims.
+- =fact-contract.core.finding-review= — review conclusions and stale detection
+  for standalone forensic findings.
 - =fact-contract.core.evidence= — evidence sufficiency policy shapes and
   evaluation.
 - =fact-contract.accounting.roll-forward= — cash roll-forward claims for one
@@ -609,6 +611,11 @@ clojure -M:demo
 - fixture data book includes current and stale claim review examples
   (`:databook/reviews`, `:databook/review-summary`) to exercise the review
   version/stale concept in the demo
+- `POST /api/finding-reviews` records an advisor conclusion, management
+  response, finding id, and reviewed evidence hashes in an in-memory Integrant
+  store; `GET /api/finding-reviews` lists them with current/stale status; the
+  API surfaces `:databook/finding-reviews` in `/api/databook` (in-memory only,
+  not yet persisted)
 
 
 Build the UI only after the claim/evidence API is stable.

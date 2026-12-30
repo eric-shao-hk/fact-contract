@@ -33,6 +33,9 @@ Open:
 
 - `http://localhost:8080/` — minimal page
 - `http://localhost:8080/api/databook` — JSON fixture data book
+- `GET http://localhost:8080/api/finding-reviews` — list finding reviews
+- `POST http://localhost:8080/api/finding-reviews` — record a finding review
+  with `finding-id`, `reviewer`, `conclusion`, optional `management-response`
 
 ## Docs
 
