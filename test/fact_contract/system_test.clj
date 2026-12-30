@@ -55,3 +55,11 @@
       (finally
         (system/stop! system)))))
 
+(deftest demo-options-default-to-memory-and-allow-datomic
+  (is (= {:port 8080 :store-backend :memory} (system/demo-options [])))
+  (is (= {:port 9090 :store-backend :memory} (system/demo-options ["9090"])))
+  (let [opts (system/demo-options ["8081" "datomic"])]
+    (is (= 8081 (:port opts)))
+    (is (= :datomic (:store-backend opts)))
+    (is (= "fact-contract-demo" (get-in opts [:datomic :db-name])))
+    (is (= :datomic-local (get-in opts [:datomic :server-type])))))

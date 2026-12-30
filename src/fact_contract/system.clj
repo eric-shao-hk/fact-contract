@@ -73,15 +73,39 @@
   (ig/halt! system)
   nil)
 
-(defn -main
-  [& args]
+(defn datomic-demo-config
+  "Durable Datomic Local config for the optional demo Datomic profile."
+  []
+  (let [storage-dir (or (System/getenv "FACT_CONTRACT_DATOMIC_DIR")
+                        (str (System/getProperty "user.home")
+                             "/.local/share/fact-contract/datomic"))]
+    {:server-type :datomic-local
+     :system "fact-contract"
+     :storage-dir storage-dir
+     :db-name "fact-contract-demo"}))
+
+(defn demo-options
+  "Parse demo CLI args: optional port and optional store backend
+  (`memory` default or `datomic`)."
+  [args]
   (let [port (if-let [arg (first args)]
                (Integer/parseInt arg)
                8080)
-        system (start! {:port port})
+        backend (if (= "datomic" (second args))
+                  :datomic
+                  :memory)]
+    (cond-> {:port port
+             :store-backend backend}
+      (= :datomic backend) (assoc :datomic (datomic-demo-config)))))
+
+(defn -main
+  [& args]
+  (let [opts (demo-options args)
+        system (start! opts)
         actual-port (get-in system [:fact-contract/web/server :port])
         url (str "http://localhost:" actual-port)]
     (println (str "Fact Contract fixture demo running at " url))
+    (println (str "Store backend: " (name (:store-backend opts))))
     (.addShutdownHook (Runtime/getRuntime)
                       (Thread. (reify Runnable
                                  (run [_] (stop! system)))))
