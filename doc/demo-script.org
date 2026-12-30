@@ -1,0 +1,149 @@
+#+TITLE: Fact Contract — Demo Script (Fixture-Backed Forensic DD)
+#+DATE: 2026-12-30
+#+TAGS: fact-contract demo script forensics
+
+* 1. Start the demo
+
+Run from the repository root:
+
+#+begin_src bash
+clojure -M:demo
+#+end_src
+
+Open:
+
+- =http://localhost:8080/= — interactive fixture demo page
+- =http://localhost:8080/api/databook= — raw JSON data book
+- =http://localhost:8080/api/finding-reviews= — stored finding reviews
+
+No QBO/Plaid login, token, or network access is used by this fixture demo.
+All data is synthetic and clearly labeled.
+
+* 2. Opening line
+
+“Fact Contract is a claim-first evidence layer for financial due diligence.
+Mechanical checks prove the books tie; forensic patterns turn suspicious
+accounting signals into finding candidates and management questions.”
+
+Show the top of the page:
+
+- mode = fixture
+- synthetic = true
+- 2 account claims
+- 5 findings across 4 patterns
+- 2 claim reviews (current + stale)
+- proof-of-cash overall = passed
+
+* 3. Show the four forensic findings
+
+The fixture data produces five finding candidates:
+
+1. =period-end-round-manual-je=
+   - Manual journal entry 9001 for 5000.00 posted 2 days before period end.
+   - Question for management: why posted near period end, what support/add
+     approval exists?
+2. =post-period-credit-memo=
+   - Credit memo 7001 for 500.00 issued 3 days after period end against
+     period-end invoice 1002.
+   - Question: return, allowance, billing error, or revenue reversal?
+3. =period-end-invoice-uncollected=
+   - Period-end invoice 1002 for 5000.00 has no linked payment in the 30-day
+     post-period window.
+   - Question: payment terms, customer acceptance, collectibility?
+4. =revenue-ar-cash-divergence= (two findings)
+   - Revenue grew, AR grew much faster, cash collection ratio fell.
+   - Question: why is cash collection lagging revenue?
+
+Point out on each card:
+
+- finding type and status
+- rule id/version
+- management question
+- evidence chips linked to source records
+
+Say explicitly:
+
+“The system emits finding candidates and questions. It does not conclude
+fraud or accounting error; the advisor decides.”
+
+* 4. Demo the advisor review workflow
+
+Pick one finding card, for example =post-period-credit-memo=.
+
+1. Choose conclusion = =open-item=.
+2. Enter management response:
+   =“Customer returned goods; credit memo approved by controller.”=
+3. Click =Save review=.
+
+The page reloads from =/api/databook= and the finding status changes from
+=open= to =answered=.
+
+Optional second pass:
+
+- Save an =exception= conclusion on another finding -> status =confirmed=.
+- Save =no-exception= -> status =dismissed=.
+- Explain that the review is bound to the finding id and current evidence
+  hashes; if evidence changes, review status becomes =stale=.
+
+Note: this demo store is in-memory. Restarting the server resets reviews.
+
+* 5. Show proof-of-cash
+
+Scroll to the Proof of cash section:
+
+- book side roll-forward: passed
+- bank side roll-forward: passed
+- reconciliation bridge: passed
+- overall: passed
+- adjustment: =outstanding-check add 100.00=
+
+Explain the story:
+
+- Book closing 1200 + outstanding check 100 = bank closing 1300.
+- Unexplained differences would become a finding instead of silently
+  balancing.
+
+* 6. Show claims and claim reviews
+
+Claims section:
+
+- QBO TrialBalance Checking = 2101.00 (internal evidence)
+- Plaid Checking balance = 1300.00 (external evidence)
+
+Claim reviews section:
+
+- one =current= review bound to claim version + evidence hash
+- one =stale= review bound to an older claim version
+
+Explain: if the claim or evidence changes, reviewed conclusions do not
+silently remain valid.
+
+* 7. Architecture close
+
+Show the layers:
+
+#+begin_src text
+Claim / Scope / Basis / EvidenceRef / Rule / Finding
+        ↓
+Drill / Check / Review / EvidencePolicy
+        ↓
+Roll-forward / Proof-of-cash
+        ↓
+Forensic patterns (Howard Schilit-inspired)
+        ↓
+Pure QBO/Plaid adapters
+        ↓
+Integrant runtime + HTTP API + demo UI
+#+end_src
+
+Mention live read-only adapters are implemented and smoke-verified against
+sandbox credentials, but the default demo remains fixture-backed and
+deterministic. Live mode can be a follow-up; no login is needed today.
+
+* 8. Known limitations to say honestly
+
+- Fixture data is synthetic; not a real deal.
+- Finding review store is in-memory.
+- Live proof-of-cash inputs are not built yet.
+- Forensic patterns are heuristics; thresholds are configurable defaults.
+- System produces finding candidates; advisor makes DD conclusions.

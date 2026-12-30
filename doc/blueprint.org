@@ -603,9 +603,11 @@ The first runnable app is a fixture-backed Integrant system:
 clojure -M:demo
 ```
 
-- `GET /` — minimal HTML page
+- `GET /` — interactive forensic demo page (summary, findings/questions,
+  inline advisor review forms, proof-of-cash, claims, current/stale reviews)
 - `GET /api/databook` — JSON data book with account claims, forensic
   findings, and a proof-of-cash summary
+- `GET/POST /api/finding-reviews` — in-memory finding-review workflow
 - Integrant owns config, fixture databook, HTTP handler, and HTTP server
   lifecycle
 - synthetic fixtures live in `dev/resources/fixtures/`

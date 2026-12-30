@@ -41,6 +41,7 @@ Open:
 
 - `doc/blueprint.org` — architecture and milestones
 - `doc/claim-model-story.org` — narrative explanation of the model
+- `doc/demo-script.org` — presenter script for the forensic fixture demo
 
 ## License
 
