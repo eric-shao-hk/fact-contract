@@ -1,0 +1,17 @@
+{
+  "name": "fact-contract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vendor-neutral claim, evidence, accounting, and financial-DD forensics core",
+  "scripts": {
+    "build:ui": "shadow-cljs release fulcro",
+    "watch:ui": "shadow-cljs watch fulcro"
+  },
+  "dependencies": {
+    "react": "18.2.0",
+    "react-dom": "18.2.0"
+  },
+  "devDependencies": {
+    "shadow-cljs": "2.28.20"
+  }
+}

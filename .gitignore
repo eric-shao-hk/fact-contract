@@ -33,3 +33,6 @@ secrets.edn
 /checkouts
 /classes
 /target
+node_modules/
+.shadow-cljs/
+resources/public/js/fulcro/

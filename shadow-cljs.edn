@@ -1,0 +1,10 @@
+{:deps {:aliases [:ui]}
+ :builds
+ {:fulcro
+  {:target :browser
+   :output-dir "resources/public/js/fulcro"
+   :asset-path "/js/fulcro"
+   :modules {:main {:init-fn fact-contract.ui.core/init
+                    :entries [fact-contract.ui.core]}}
+   :dev {:compiler-options {:external-config {:fulcro {:html-source-annotations? true}}}}
+   :release {:compiler-options {:optimizations :advanced}}}}}
