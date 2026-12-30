@@ -154,9 +154,9 @@
       :status :open})))
 
 (defn post-period-credit-memo-findings
-  "Return finding candidates for credit memos issued 1..:lookahead-days after
-  :period-end that link to invoices dated 0..:invoice-window-days before
-  :period-end with credit memo total >= :min-amount.
+  "Return finding candidates for positive credit memos issued
+  1..:lookahead-days after :period-end that link to invoices dated
+  0..:invoice-window-days before :period-end with total >= :min-amount.
 
   Input:
     :invoices      normalized QBO invoices
@@ -186,6 +186,7 @@
                        days-after (.between ChronoUnit/DAYS period-end cm-date)
                        cm-total (:credit-memo/total credit-memo)]
                    (when (and (<= 1 days-after (:lookahead-days opts))
+                              (pos? cm-total)
                               (>= cm-total (:min-amount opts)))
                      (let [invoice-ids (linked-invoice-ids credit-memo)
                            linked (matching-period-invoices

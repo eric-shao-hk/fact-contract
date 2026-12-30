@@ -56,6 +56,17 @@
       (is (empty? (cm-pattern/post-period-credit-memo-findings
                    input {:period-end "2026-11-30" :min-amount 1000M}))))))
 
+(deftest non-positive-credit-memo-total-is-not-flagged
+  (let [input {:invoices (normalized-invoices)}]
+    (doseq [total [0M -500M]]
+      (testing (str "credit memo total " total)
+        (is (empty?
+             (cm-pattern/post-period-credit-memo-findings
+              (assoc input :credit-memos
+                     (mapv #(assoc % :credit-memo/total total)
+                           (normalized-credit-memos)))
+              {:period-end "2026-11-30"})))))))
+
 (deftest pattern-validates-inputs
   (let [input {:invoices (normalized-invoices)
                :credit-memos (normalized-credit-memos)}]
