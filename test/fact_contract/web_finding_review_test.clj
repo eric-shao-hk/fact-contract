@@ -60,7 +60,11 @@
           (is (= "review-1"
                  (get-in listed [:finding-reviews 0 :finding-review
                                  :finding-review/id])))
-          (is (= 1 (count (:databook/finding-reviews updated-db)))))
+          (is (= 1 (count (:databook/finding-reviews updated-db))))
+          (is (= "answered"
+                 (:finding/status
+                  (first (filter #(= finding-id (:finding/id %))
+                                 (:databook/findings updated-db)))))))
         (testing "unknown finding returns 404"
           (is (= 404 (:status (http-request
                                port "POST" "/api/finding-reviews"

@@ -61,12 +61,26 @@
         status (if finding
                  (finding-review/review-status review finding)
                  :target-mismatch)]
-    {:finding-review review
-     :finding-review/status status}))
+    (cond-> {:finding-review review
+             :finding-review/status status}
+      finding (assoc :finding-review/finding-status
+                     (finding-review/effective-status finding review)))))
 
 (defn- all-review-entries
   [databook store]
   (mapv #(review-entry databook %) (review-store/all-reviews store)))
+
+(defn- apply-finding-reviews
+  [databook store]
+  (let [reviews (review-store/review-map store)]
+    (assoc databook
+           :databook/findings
+           (mapv (fn [finding]
+                   (if-let [review (get reviews (:finding/id finding))]
+                     (assoc finding :finding/status
+                            (finding-review/effective-status finding review))
+                     finding))
+                 (:databook/findings databook)))))
 
 (defn- read-json-body
   [^HttpExchange exchange]
@@ -119,7 +133,7 @@
 
            (= "/api/databook" path)
            (send-json exchange 200
-                      (assoc databook
+                      (assoc (apply-finding-reviews databook store)
                              :databook/finding-reviews
                              (all-review-entries databook store)))
 

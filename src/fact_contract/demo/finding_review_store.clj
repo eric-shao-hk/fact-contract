@@ -20,6 +20,10 @@
   [store finding-id]
   (get @store finding-id))
 
+(defn review-map
+  [store]
+  @store)
+
 (defn all-reviews
   [store]
   (->> (vals @store)
