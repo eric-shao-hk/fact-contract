@@ -8,11 +8,19 @@
   (:require
    [clojure.edn :as edn]
    [datomic.client.api :as d]
+   [datomic.local :as datomic-local]
    [fact-contract.adapters.evidence :as evidence])
-  (:import (java.time Instant)))
+  (:import
+   (java.io ByteArrayInputStream ByteArrayOutputStream)
+   (java.time Instant)
+   (java.util Base64 UUID)
+   (java.util.zip GZIPInputStream GZIPOutputStream)))
 
 (def schema
   [{:db/ident :databook/id
+    :db/valueType :db.type/string
+    :db/cardinality :db.cardinality/one}
+   {:db/ident :databook/revision-id
     :db/valueType :db.type/string
     :db/cardinality :db.cardinality/one
     :db/unique :db.unique/identity}
@@ -31,9 +39,9 @@
    {:db/ident :databook/content-hash
     :db/valueType :db.type/string
     :db/cardinality :db.cardinality/one}
-   {:db/ident :databook/payload
+   {:db/ident :databook/chunk
     :db/valueType :db.type/string
-    :db/cardinality :db.cardinality/one}
+    :db/cardinality :db.cardinality/many}
    {:db/ident :finding-review/id
     :db/valueType :db.type/string
     :db/cardinality :db.cardinality/one
@@ -79,74 +87,143 @@
       (d/transact conn {:tx-data schema}))
     {:client client
      :conn conn
-     :db-name db-name}))
+     :db-name db-name
+     :system (:system config)
+     :storage-dir (:storage-dir config)}))
 
 (defn close!
-  [{:keys [client db-name system storage-dir]}]
-  (when (and client db-name)
+  "Release the local database handle without deleting durable data."
+  [{:keys [db-name system storage-dir]}]
+  (when (and db-name system)
     (try
-      (let [ns (find-ns 'datomic.local)]
-        (if ns
-          ((ns-resolve ns 'release-db)
-           (cond-> {:system system :db-name db-name}
-             storage-dir (assoc :storage-dir storage-dir)))
-          (d/delete-database client {:db-name db-name})))
+      (datomic-local/release-db
+       (cond-> {:system system :db-name db-name}
+         storage-dir (assoc :storage-dir storage-dir)))
       (catch Exception _ nil)))
   nil)
+
+(defn- gzip-base64
+  [s]
+  (let [out (ByteArrayOutputStream.)]
+    (with-open [gzip (GZIPOutputStream. out)]
+      (.write gzip (.getBytes s "UTF-8")))
+    (.encodeToString (Base64/getEncoder) (.toByteArray out))))
+
+(defn- ungzip-base64
+  [s]
+  (let [bytes (.decode (Base64/getDecoder) s)]
+    (with-open [gzip (GZIPInputStream. (ByteArrayInputStream. bytes))]
+      (slurp gzip))))
 
 (defn- parse-payload
   [payload]
   (when payload (edn/read-string payload)))
 
+(defn- encode-payload-chunks
+  [databook]
+  (let [encoded (gzip-base64 (pr-str databook))
+        chunk-size 3000]
+    (mapv (fn [i]
+            (str (format "%06d:" i)
+                 (subs encoded (* i chunk-size)
+                       (min (count encoded) (* (inc i) chunk-size)))))
+          (range (int (Math/ceil (/ (count encoded) chunk-size)))))))
+
+(defn- decode-payload-chunks
+  [chunks]
+  (when (seq chunks)
+    (->> chunks
+         sort
+         (map #(subs % 7))
+         (apply str)
+         ungzip-base64
+         parse-payload)))
+
+(defn- revision-rows
+  [db id]
+  (->> (d/q '[:find ?rid ?stored ?hash ?title ?mode ?synthetic ?chunk
+              :in $ ?id
+              :where
+              [?e :databook/id ?id]
+              [?e :databook/revision-id ?rid]
+              [?e :databook/stored-at ?stored]
+              [?e :databook/content-hash ?hash]
+              [?e :databook/title ?title]
+              [?e :databook/mode ?mode]
+              [?e :databook/synthetic ?synthetic]
+              [?e :databook/chunk ?chunk]]
+            db id)
+       (reduce (fn [acc [rid stored hash title mode synthetic chunk]]
+                 (let [entry (get acc rid
+                                  {:revision-id rid
+                                   :stored-at stored
+                                   :content-hash hash
+                                   :databook/title title
+                                   :databook/mode mode
+                                   :databook/synthetic synthetic
+                                   :chunks []})]
+                   (assoc acc rid (update entry :chunks conj chunk))))
+               {})))
+
+(defn- decode-revision
+  [{:keys [chunks] :as row}]
+  (-> (dissoc row :chunks)
+      (assoc :databook (decode-payload-chunks chunks))))
+
+(defn- revisions-in-db
+  [db id]
+  (->> (revision-rows db id)
+       vals
+       (map decode-revision)
+       (sort-by :stored-at)
+       vec))
+
+(defn- latest-revision
+  [db id]
+  (last (revisions-in-db db id)))
+
 (defn put-databook!
-  "Store/update a databook revision under id and return content hash plus
-  transaction time. The payload is serialized as EDN; Datomic history keeps
-  previous payload values."
+  "Append a databook revision under id and return revision metadata plus
+  transaction time. The payload is compressed and chunked so it fits Datomic
+  Local value limits. Revisions are immutable, so Datomic history is
+  append-only. Storing the same content again is a no-op."
   [conn id databook]
   (let [hash (evidence/content-hash databook)
-        tx (d/transact
-            conn
-            {:tx-data
-             [{:databook/id id
-               :databook/title (:databook/title databook)
-               :databook/mode (:databook/mode databook)
-               :databook/synthetic (boolean (:databook/synthetic databook))
-               :databook/stored-at (str (Instant/now))
-               :databook/content-hash hash
-               :databook/payload (pr-str databook)}]})]
-    {:databook/id id
-     :content-hash hash
-     :tx-time (:t (:db-after tx))}))
-
-(defn- databook-in-db
-  [db id]
-  (let [rows (d/q '[:find ?p :in $ ?id
-                    :where
-                    [?e :databook/id ?id]
-                    [?e :databook/payload ?p]]
-                  db id)]
-    (parse-payload (ffirst rows))))
+        current (latest-revision (d/db conn) id)]
+    (if (= hash (:content-hash current))
+      {:databook/id id
+       :revision-id (:revision-id current)
+       :content-hash hash
+       :tx-time (:t (d/db conn))
+       :unchanged? true}
+      (let [revision-id (str id "-" (UUID/randomUUID))
+            tx (d/transact
+                conn
+                {:tx-data
+                 [{:databook/revision-id revision-id
+                   :databook/id id
+                   :databook/title (:databook/title databook)
+                   :databook/mode (:databook/mode databook)
+                   :databook/synthetic (boolean (:databook/synthetic databook))
+                   :databook/stored-at (str (Instant/now))
+                   :databook/content-hash hash
+                   :databook/chunk (encode-payload-chunks databook)}]})]
+        {:databook/id id
+         :revision-id revision-id
+         :content-hash hash
+         :tx-time (:t (:db-after tx))}))))
 
 (defn get-databook
   [conn id]
-  (databook-in-db (d/db conn) id))
+  (:databook (latest-revision (d/db conn) id)))
 
 (defn databook-as-of
   [conn id t]
-  (databook-in-db (d/as-of (d/db conn) t) id))
+  (:databook (latest-revision (d/as-of (d/db conn) t) id)))
 
 (defn databook-history
   [conn id]
-  (->> (d/q '[:find ?payload ?tx ?added :in $ ?id
-              :where
-              [?e :databook/id ?id]
-              [?e :databook/payload ?payload ?tx ?added]]
-            (d/history (d/db conn)) id)
-       (filter (fn [[_ _ added]] (true? added)))
-       (map (fn [[payload tx _]]
-              {:tx-time tx :databook (parse-payload payload)}))
-       (sort-by :tx-time)
-       vec))
+  (revisions-in-db (d/db conn) id))
 
 (defn put-finding-review!
   [conn review]
