@@ -71,6 +71,27 @@
                      finding))
                  (:databook/findings databook)))))
 
+(defn- revision-summary
+  [revision]
+  (let [databook (:databook revision)]
+    {:databook/revision-id (:revision-id revision)
+     :databook/stored-at (:stored-at revision)
+     :databook/content-hash (:content-hash revision)
+     :databook/id (:databook/id databook)
+     :databook/title (:databook/title databook)
+     :databook/mode (:databook/mode databook)
+     :databook/synthetic (:databook/synthetic databook)
+     :databook/counts (:databook/counts databook)}))
+
+(defn- databook-history-response
+  [databook store]
+  (let [id (:databook/id databook)
+        revisions (mapv revision-summary (review-store/databook-history store id))]
+    {:store/backend (name (review-store/backend store))
+     :databook/id id
+     :databook/revision-count (count revisions)
+     :databook/revisions revisions}))
+
 (defn- read-json-body
   [^HttpExchange exchange]
   (let [body (slurp (.getRequestBody exchange))]
@@ -141,6 +162,17 @@
            (= "/api/finding-reviews" path)
            (send-json exchange 200
                       {:finding-reviews (all-review-entries databook store)})
+
+           (= "/api/databook/history" path)
+           (send-json exchange 200 (databook-history-response databook store))
+
+           (= "/api/store/info" path)
+           (send-json exchange 200
+                      {:store/backend (name (review-store/backend store))
+                       :databook/id (:databook/id databook)
+                       :databook/revision-count
+                       (count (review-store/databook-history
+                               store (:databook/id databook)))})
 
            :else
            (send-json exchange 404 {:error "not found"})))

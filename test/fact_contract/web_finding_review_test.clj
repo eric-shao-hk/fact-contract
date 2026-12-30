@@ -90,6 +90,14 @@
                                {:finding-id finding-id
                                 :reviewer "demo-advisor"
                                 :conclusion "invalid"}))))))
+      (testing "memory store exposes backend info and empty history"
+        (let [info (:body (http-request port "GET" "/api/store/info" nil))
+              history (:body (http-request port "GET" "/api/databook/history" nil))]
+          (is (= "memory" (:store/backend info)))
+          (is (= "fixture-databook" (:databook/id info)))
+          (is (= 0 (:databook/revision-count info)))
+          (is (= "memory" (:store/backend history)))
+          (is (= [] (:databook/revisions history)))))
       (finally
         (system/stop! system)))))
 
@@ -121,5 +129,18 @@
         (is (= "datomic-review-1"
                (get-in listed [:finding-reviews 0 :finding-review
                                :finding-review/id]))))
+      (testing "store info and databook history are served from Datomic"
+        (let [info (:body (http-request port "GET" "/api/store/info" nil))
+              history (:body (http-request port "GET" "/api/databook/history" nil))
+              revision (first (:databook/revisions history))]
+          (is (= "datomic" (:store/backend info)))
+          (is (= 1 (:databook/revision-count info)))
+          (is (= 1 (:databook/revision-count history)))
+          (is (= "fixture-databook" (:databook/id history)))
+          (is (= "Fact Contract Fixture Data Book" (:databook/title revision)))
+          (is (= "fixture" (name (:databook/mode revision))))
+          (is (= 5 (get-in revision [:databook/counts :findings])))
+          (is (string? (:databook/content-hash revision)))
+          (is (string? (:databook/stored-at revision)))))
       (finally
         (system/stop! system)))))
