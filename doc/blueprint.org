@@ -204,7 +204,13 @@ Namespace roots:
   in-memory and Datomic Local backends.
 - =fact-contract.store.datomic= — append-only Datomic Local databook
   revisions and finding reviews with as-of/history support.
-- =fact-contract.ui.core= — Fulcro UI at =/fulcro= (ClojureScript/shadow-cljs).
+- =fact-contract.databook-view= — shared read-model helpers for REST and EQL.
+- =fact-contract.eql= — minimal EQL executor over the databook/store graph,
+  including the =save-finding-review= mutation.
+- =fact-contract.review-command= — finding-review write command shared by REST
+  and EQL transports.
+- =fact-contract.ui.core= — Fulcro UI at =/fulcro= (ClojureScript/shadow-cljs),
+  using Fulcro's Transit EQL remote and normalized entity components.
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
 - =fact-contract.system= — Integrant runtime for config, fixture databook,
   handler, store, and server lifecycle; default memory store plus optional
@@ -608,7 +614,7 @@ findings; proof-of-cash is explicitly `:not-built` because live cash
 roll-forward inputs are not fetched yet. Integrant live config and live UI
 remain pending; fixture demo remains the default UI.
 
-* 9. UI (Fulcro at /fulcro)
+* 9. UI (Fulcro at /fulcro, EQL graph remote)
 
 ** 9.0 Fixture-backed demo runtime (implemented)
 
@@ -636,6 +642,10 @@ clojure -M:demo
 - Fulcro UI at `GET /fulcro` (ClojureScript, shadow-cljs, React 18) is built
   with `npm install && npm run build:ui`; generated bundles are ignored in git
   while the classic page at `/` remains the fallback
+- `POST /api/eql` serves Transit EQL queries and mutations for the Fulcro
+  remote; the component tree composes the query, entity components with idents
+  normalize findings/claims/reviews/revisions in the client DB, and
+  `save-finding-review` writes through memory or Datomic via shared commands
 - fixture data book includes a synthetic Cash drill tree:
   Cash -> Checking/Savings -> GL posting claims -> evidence refs, with a
   passed CheckReport; the page renders expandable nodes with rule/status and
@@ -650,11 +660,12 @@ clojure -M:demo
   API surfaces `:databook/finding-reviews` in `/api/databook`; the memory
   backend resets on restart, while the optional Datomic backend persists
   reviews
-- Fulcro UI loads `/api/databook`, `/api/finding-reviews`, `/api/store/info`,
-  and `/api/databook/history`, and currently covers summary cards, cash
-  drill-down, findings with inline review submission, finding review history
-  with response evidence, proof-of-cash, claims, claim reviews, and store
-  backend/revision history
+- Fulcro UI loads its dashboard graph through the `/api/eql` Transit remote
+  (component queries + normalized entity idents), and currently covers summary
+  cards, cash drill-down, findings with inline review submission, finding
+  review history with response evidence, proof-of-cash, claims, claim reviews,
+  and store backend/revision history; the classic REST endpoints remain for
+  the fallback page and API clients
 - current finding reviews derive an effective finding status in the databook:
   no-exception -> dismissed, exception -> confirmed, open-item with a response
   -> answered (empty response stays open); stale/missing/mismatched reviews

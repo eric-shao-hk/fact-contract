@@ -12,6 +12,7 @@ for Clojure.
   deterministic evidence refs
 - `fact-contract.forensics.*` — Howard Schilit-inspired finding patterns
 - `fact-contract.store.*` — memory and Datomic Local finding-review / databook stores
+- `fact-contract.eql` — Transit EQL graph endpoint over the databook and store
 - `fact-contract.ui.core` — Fulcro UI served at `/fulcro`
 - `fact-contract.system` — Integrant fixture-backed demo runtime
 
@@ -61,6 +62,8 @@ Open:
   revisions (empty in memory mode)
 - `GET http://localhost:8080/api/store/info` — active store backend and
   databook revision count
+- `POST http://localhost:8080/api/eql` — Transit EQL endpoint used by the
+  Fulcro remote for graph reads and the `save-finding-review` mutation
 
 ## Docs
 

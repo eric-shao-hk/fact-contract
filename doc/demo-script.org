@@ -20,7 +20,8 @@ clojure -M:demo 8080 datomic
 Open:
 
 - =http://localhost:8080/= — interactive fixture demo page (classic fallback)
-- =http://localhost:8080/fulcro= — Fulcro UI (after =npm install && npm run build:ui=)
+- =http://localhost:8080/fulcro= — Fulcro UI over the =/api/eql= Transit graph remote
+  (after =npm install && npm run build:ui=)
 - =http://localhost:8080/api/databook= — raw JSON data book
 - =http://localhost:8080/api/finding-reviews= — stored finding reviews
 - =http://localhost:8080/api/databook/history= — Datomic databook revisions
@@ -169,7 +170,7 @@ Forensic patterns (Howard Schilit-inspired)
         ↓
 Pure QBO/Plaid adapters
         ↓
-Integrant runtime + HTTP API + demo UI (+ Fulcro at /fulcro) + optional Datomic Local store
+Integrant runtime + REST + Transit EQL API + demo UI (+ Fulcro at /fulcro) + optional Datomic Local store
 #+end_src
 
 Mention live read-only adapters are implemented and smoke-verified against
@@ -183,8 +184,10 @@ deterministic. Live mode can be a follow-up; no login is needed today.
   databook revisions and reviews.
 - Datomic store currently covers databook revisions and finding reviews, not
   raw QBO/Plaid snapshots or claims.
-- Fulcro UI at `/fulcro` currently mirrors the fixture databook views and
-  review workflow; the classic page at `/` stays as fallback.
+- Fulcro UI at `/fulcro` uses the Transit EQL remote and normalized entity
+  components to mirror the fixture databook views and review workflow; the
+  classic REST page at `/` stays as fallback. Datomic as-of is still store/API
+  level, not an interactive UI timeline yet.
 - Live proof-of-cash inputs are not built yet.
 - Forensic patterns are heuristics; thresholds are configurable defaults.
 - System produces finding candidates; advisor makes DD conclusions.
