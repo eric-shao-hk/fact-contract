@@ -159,14 +159,16 @@ Namespace roots:
   explicit reconciling-items bridge from book closing to bank closing.
 - Future accounting operations: account composition, revenue cutoff, other
   reconciliation rules.
-- =fact-contract.forensics.manual-journal-entry= — first Howard
-  Schilit-inspired pattern: period-end round-amount manual journal entries.
+- =fact-contract.forensics.manual-journal-entry= — period-end round-amount
+  manual journal entry pattern.
+- =fact-contract.forensics.revenue-ar-cash= — revenue growth vs AR growth vs
+  cash collection ratio deterioration pattern.
 - =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
   builder for raw records.
-- =fact-contract.adapters.qbo= — pure QBO TrialBalance row and JournalEntry
-  normalization (no HTTP yet).
-- =fact-contract.adapters.plaid= — pure Plaid account row to balance ClaimNode
-  transformation (no Link/HTTP yet).
+- =fact-contract.adapters.qbo= — pure QBO TrialBalance, JournalEntry, Invoice,
+  and Payment normalization (no HTTP yet).
+- =fact-contract.adapters.plaid= — pure Plaid account balance and transaction
+  normalization (no Link/HTTP yet).
 - Future runtime adapters: QBO client/token store, Plaid client/transactions,
   fixture adapters, and the Integrant system layer.
 
@@ -351,12 +353,19 @@ suspicious patterns, evidence paths, and questions for management.
   are not binary checks and never automatically conclude fraud.
 - Pattern metadata should carry source (financial-shenanigans / dd-policy /
   advisor), version, inputs, and question template.
-- First pattern (implemented): period-end round-amount manual journal entries,
+- Implemented pattern 1: period-end round-amount manual journal entries,
   built on a pure QBO JournalEntry adapter and synthetic fixtures. It emits
-  `:period-end-round-manual-je` finding candidates with question and evidence
+  =:period-end-round-manual-je= finding candidates with question and evidence
   path; it is a heuristic, never a fraud conclusion.
-- Later patterns: credit memos/reversals, revenue vs AR vs cash divergence,
-  one-time adjustments, related-party or unusual cash movement signals.
+- Implemented pattern 2: revenue vs AR vs cash collection divergence. It
+  aggregates normalized invoices/payments and explicit AR balance observations
+  by period, flags revenue growth with faster AR growth and a falling cash
+  collection ratio, and emits =:revenue-ar-cash-divergence= findings with
+  explicit thresholds and evidence refs.
+- Later patterns: credit memos/reversals, one-time adjustments, related-party
+  or unusual cash movement signals. Note that the current revenue/AR/cash
+  heuristic is not full GAAP revenue (credit memos/refunds/tax/multi-currency
+  not yet included).
 
 * 6. Source adapters
 
