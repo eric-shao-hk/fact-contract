@@ -36,9 +36,12 @@
 (defn load-databook!
   []
   (merge-root! {:ui/error nil})
-  (-> (get-json "/api/databook")
-      (.then (fn [databook]
+  (-> (js/Promise.all
+       (to-array [(get-json "/api/databook")
+                  (get-json "/api/finding-reviews")]))
+      (.then (fn [[databook review-list]]
                (merge-root! {:ui/databook databook
+                             :ui/finding-reviews (:finding-reviews review-list)
                              :ui/loading? false
                              :ui/error nil})))
       (.catch (fn [error]
@@ -223,8 +226,51 @@
                                 :ui/action-error
                                 (or (.-message error) (str error))}))))))
 
+(defn- render-review-history
+  [reviews]
+  (when (seq reviews)
+    (dom/div {:className "review-history"}
+      (dom/div {:className "meta"}
+        (str "Review history (" (count reviews) ")"))
+      (mapv (fn [entry]
+              (let [review (:finding-review entry)
+                    status (:finding-review/status entry)
+                    response (:finding-review/management-response review)
+                    response-refs (:finding-review/response-evidence-refs review)
+                    hashes (:finding-review/reviewed-evidence-hashes review)]
+                (dom/div {:className "review-history-item"
+                          :key (:finding-review/id review)}
+                  (dom/div {:className "line"}
+                    (dom/strong {} (str (:finding-review/reviewer review)))
+                    (dom/span {:className (str "status " (status-class status))}
+                      (str status)))
+                  (dom/div {:className "meta"}
+                    (str (:finding-review/conclusion review)
+                         " · " (:finding-review/reviewed-at review)
+                         " · " (:finding-review/id review)))
+                  (when (seq response)
+                    (dom/div {:className "response"}
+                      (dom/strong {} "Management response: ")
+                      (str response)))
+                  (when (seq response-refs)
+                    (dom/div {:className "chips evidence"}
+                      (map-indexed
+                       (fn [i ref]
+                         (dom/span {:className "chip" :key i}
+                           (str (:evidence/source-tier ref) " · "
+                                (:evidence/record-type ref) ":"
+                                (:evidence/record-id ref))))
+                       response-refs)))
+                  (when (seq hashes)
+                    (dom/div {:className "meta"}
+                      (str "Bound to " (count hashes)
+                           " reviewed evidence hash(es)"))))))
+            (reverse
+             (sort-by #(get-in % [:finding-review :finding-review/reviewed-at])
+                      reviews))))))
+
 (defn- render-finding
-  [finding saving]
+  [finding saving reviews]
   (let [finding-id (:finding/id finding)
         status (:finding/status finding)
         rule (:finding/rule finding)
@@ -268,14 +314,16 @@
                     :placeholder "Management response (optional for open-item)"
                     :aria-label "Management response"})
         (dom/button {:type "submit" :disabled saving?}
-          (if saving? "Saving…" "Save review"))))))
+          (if saving? "Saving…" "Save review")))
+      (render-review-history reviews))))
 
-(defsc Root [this {:ui/keys [databook loading? error saving notice action-error]}]
-  {:query [:ui/loading? :ui/error :ui/databook
+(defsc Root [this {:ui/keys [databook finding-reviews loading? error saving notice action-error]}]
+  {:query [:ui/loading? :ui/error :ui/databook :ui/finding-reviews
            :ui/saving :ui/notice :ui/action-error]
    :initial-state {:ui/loading? true
                    :ui/error nil
                    :ui/databook nil
+                   :ui/finding-reviews []
                    :ui/saving nil
                    :ui/notice nil
                    :ui/action-error nil}}
@@ -321,9 +369,17 @@
                 (dom/p {:className "notice"} notice))
               (when action-error
                 (dom/p {:className "action-error"} action-error))
-              (let [findings (:databook/findings databook)]
+              (let [findings (:databook/findings databook)
+                    reviews-by-finding
+                    (group-by #(get-in % [:finding-review
+                                          :finding-review/finding-id])
+                              finding-reviews)]
                 (if (seq findings)
-                  (mapv #(render-finding % saving) findings)
+                  (mapv #(render-finding %
+                                         saving
+                                         (get reviews-by-finding
+                                              (:finding/id %)))
+                        findings)
                   (dom/p {:className "muted"} "No findings."))))))
         (dom/section {}
           (dom/h2 {} "Proof of cash")
