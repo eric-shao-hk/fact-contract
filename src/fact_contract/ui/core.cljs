@@ -74,6 +74,57 @@
 
 (def ui-summary (comp/factory Summary))
 
+(defn- chip
+  [text]
+  (dom/span {:className "chip"} (str text)))
+
+(defn- evidence-chips
+  [refs]
+  (when (seq refs)
+    (dom/div {:className "chips evidence"}
+      (map-indexed (fn [i ev]
+                     (dom/span {:className "chip" :key i}
+                       (str (:evidence/source-tier ev) " · "
+                            (:evidence/record-type ev) ":"
+                            (:evidence/record-id ev))))
+                   refs))))
+
+(defn- render-drill-node
+  [node depth]
+  (let [kind (:drill/basis-kind node)
+        status (:drill/status node)
+        rule (:drill/rule node)
+        refs (:drill/evidence-refs node)
+        children (:drill/children node)]
+    (dom/details {:className "drill-node"
+                  :key (:drill/claim-id node)
+                  :open (< depth 2)}
+      (dom/summary {}
+        (dom/span {:className "drill-label"} (str (:drill/label node)))
+        (dom/span {:className "drill-value"} (str "= " (:drill/value node)))
+        (dom/span {:className "kind"} (str kind))
+        (dom/span {:className (str "status " (status-class status))}
+          (str status)))
+      (dom/div {:className "drill-body"}
+        (dom/div {:className "meta"}
+          (str (:drill/claim-id node)
+               " · " (:drill/assertion node)
+               (when rule
+                 (str " · rule " (:rule/id rule) " " (:rule/version rule)))))
+        (evidence-chips refs)
+        (mapv #(render-drill-node % (inc depth)) children)))))
+
+(defn- render-drill-tree
+  [tree]
+  (let [report (:drill/check-report tree)
+        outcome (:check-report/outcome report)]
+    (dom/div {:className "drill-tree" :key (:drill/tree-id tree)}
+      (dom/div {:className "drill-head"}
+        (dom/strong {} (str (:drill/title tree)))
+        (dom/span {:className (str "status " (status-class outcome))}
+          (str outcome " · " (:check-report/result-count report) " checks")))
+      (render-drill-node (:drill/root tree) 0))))
+
 (defn- header-badges
   [databook]
   (let [mode (or (:databook/mode databook) "unknown")
@@ -103,7 +154,20 @@
         (header-badges databook))
       (dom/main {}
         (dom/section {}
-          (ui-summary {:ui/databook databook :ui/loading? loading? :ui/error error})))
+          (ui-summary {:ui/databook databook :ui/loading? loading? :ui/error error}))
+        (dom/section {}
+          (dom/h2 {}
+            "Drill-down "
+            (dom/span {:className "muted"}
+              "— reported figure → accounts → GL postings → evidence refs"))
+          (cond
+            loading? (dom/p {:className "muted"} "Loading drill-down…")
+            error (dom/p {:className "muted"} (str "Could not load data book: " error))
+            :else
+            (let [trees (:databook/drill-trees databook)]
+              (if (seq trees)
+                (dom/div {} (mapv render-drill-tree trees))
+                (dom/p {:className "muted"} "No drill trees."))))))
       (dom/footer {}
         "Synthetic fixture data. "
         (dom/a {:href "/"} "Open the classic fixture page")
