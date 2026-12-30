@@ -22,6 +22,13 @@
                  (:review/status (first (:databook/reviews data)))))
           (is (= "passed" (name (get-in data [:databook/proof-of-cash
                                               :proof-of-cash/outcome]))))
+          (is (= 2 (get-in data [:databook/counts :figures])))
+          (is (= 1 (get-in data [:databook/counts :refused-figures])))
+          (let [refused (first (filter #(= "refused" (:figure/status %))
+                                       (:databook/figures data)))]
+            (is (= "no-provenance" (:figure/reason refused)))
+            (is (= ["demo-invoice-1003"] (:figure/missing-entry-ids refused)))
+            (is (not (contains? refused :figure/amount))))
           (is (= #{"period-end-round-manual-je"
                    "revenue-ar-cash-divergence"
                    "post-period-credit-memo"

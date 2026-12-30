@@ -302,6 +302,63 @@
                (:check-report/result-count report) " checks")))
       (render-drill-node (:drill/root tree) 0))))
 
+(defn- scope-summary
+  [scope]
+  (let [statement (:scope/statement scope)
+        entity (:scope/entity scope)
+        currency (:scope/currency scope)]
+    (str (or entity "—")
+         " · " (kw-str statement)
+         " · " (or (when (:scope/from scope)
+                     (str (:scope/from scope) " → " (:scope/to scope)))
+                   (:scope/as-of scope)
+                   "—")
+         " · " (kw-str currency))))
+
+(defn- render-figure
+  [figure]
+  (let [refused? (= :refused (:figure/status figure))
+        status (:figure/status figure)
+        scope (:figure/scope figure)]
+    (dom/article {:className "figure"
+                  :data-status (kw-str status)
+                  :key (:figure/id figure)}
+      (dom/div {:className "figure-head"}
+        (dom/strong {} (str (:figure/label figure)))
+        (dom/span {:className (str "status " (if refused? "refused" "passed"))}
+          (kw-str status)))
+      (if refused?
+        (dom/div {:className "withheld"}
+          (dom/div {:className "withhold-label"} "Amount withheld")
+          (dom/div {:className "meta"} (:figure/message figure))
+          (dom/div {:className "meta"}
+            (str "Reason: " (kw-str (:figure/reason figure))
+                 " · entries: " (:figure/of figure)))
+          (dom/div {:className "chips"}
+            (mapv (fn [entry-id]
+                    (dom/span {:className "chip" :key entry-id}
+                      (str "missing: " entry-id)))
+                  (:figure/missing-entry-ids figure))))
+        (dom/div {}
+          (dom/div {:className "figure-value"}
+            (str (:figure/amount figure)))
+          (dom/div {:className "meta"}
+            (str (:figure/entries figure) " contributing entries · evidence version:"))
+          (dom/div {:className "chips"}
+            (mapv (fn [hash]
+                    (dom/span {:className "chip" :key hash}
+                      (short-hash hash)))
+                  (:figure/evidence-version figure)))))
+      (dom/div {:className "meta"}
+        (str (scope-summary scope) " · " (:figure/id figure))))))
+
+(defn- render-figures
+  [figures]
+  (if (seq figures)
+    (dom/div {:className "figure-grid"}
+      (mapv render-figure figures))
+    (dom/p {:className "muted"} "No reported figures.")))
+
 (defn- render-proof-of-cash
   [poc]
   (if-not (:proof-of-cash/id poc)
@@ -338,7 +395,8 @@
 (defsc Databook
   [this props]
   {:query [:databook/id :databook/title :databook/mode :databook/synthetic
-           :databook/counts :databook/proof-of-cash :databook/drill-trees
+           :databook/counts :databook/figures
+           :databook/proof-of-cash :databook/drill-trees
            {:databook/claims (comp/get-query Claim)}
            {:databook/reviews (comp/get-query ClaimReview)}
            {:databook/findings (comp/get-query Finding)}]
@@ -347,12 +405,13 @@
                    :databook/mode nil
                    :databook/synthetic false
                    :databook/counts {}
+                   :databook/figures []
                    :databook/proof-of-cash {}
                    :databook/drill-trees []
                    :databook/claims []
                    :databook/reviews []
                    :databook/findings []}}
-  (let [{:databook/keys [title mode synthetic counts drill-trees
+  (let [{:databook/keys [title mode synthetic counts figures drill-trees
                          findings claims reviews proof-of-cash]} props]
     (dom/div {}
       (dom/section {}
@@ -362,11 +421,18 @@
                     (dom/div {:className "label"} label)
                     (dom/div {:className "value"} (kw-str value))))
                 [["Claims" (or (:claims counts) 0)]
+                 ["Figures" (or (:figures counts) 0)]
+                 ["Withheld" (or (:refused-figures counts) 0)]
                  ["Drill trees" (count drill-trees)]
                  ["Findings" (or (:findings counts) 0)]
                  ["Claim reviews" (or (:reviews counts) 0)]
                  ["Proof of cash"
                   (kw-str (or (:proof-of-cash/outcome proof-of-cash) "—"))]])))
+      (dom/section {}
+        (dom/h2 {} "Reported figures "
+          (dom/span {:className "muted"}
+            "— stated only when every contributing entry has provenance"))
+        (render-figures figures))
       (dom/section {}
         (dom/h2 {}
           "Drill-down "

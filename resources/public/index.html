@@ -68,7 +68,7 @@
     h2 { font-size: 1rem; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 .7rem; color: var(--text-2); }
     h2 .muted { font-weight: 400; font-size: .88rem; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: .7rem; }
-    .card, .finding, .claim, .poc-card, .review, .drill-tree {
+    .card, .finding, .claim, .poc-card, .review, .drill-tree, .figure {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -135,6 +135,14 @@
     .review .line { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
     .review strong { font-size: .88rem; }
     .muted { color: var(--muted); }
+    .figure { padding: .9rem 1rem; border-left: 3px solid var(--good); }
+    .figure[data-status="refused"] { border-left-color: var(--bad); }
+    .figure-head { display: flex; justify-content: space-between; gap: .7rem; align-items: center; flex-wrap: wrap; }
+    .figure-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; margin-top: .3rem; font-variant-numeric: tabular-nums; }
+    .figure .status.refused { color: var(--bad); background: var(--bad-bg); border-color: var(--bad-border); }
+    .figure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
+    .withheld { margin-top: .45rem; padding: .55rem .65rem; border-radius: 8px; background: var(--bad-bg); border: 1px solid var(--bad-border); }
+    .withhold-label { color: var(--bad); font-weight: 700; font-size: .86rem; text-transform: uppercase; letter-spacing: .04em; }
     footer {
       padding: 1.2rem clamp(1rem, 4vw, 3rem) 2.5rem; color: var(--muted); font-size: .8rem;
       border-top: 1px solid var(--border); background: var(--surface);
@@ -169,6 +177,11 @@
 <main>
   <section>
     <div class="cards" id="summary"></div>
+  </section>
+
+  <section>
+    <h2>Reported figures <span class="muted">— stated only when every contributing entry has provenance</span></h2>
+    <div id="figures">Loading…</div>
   </section>
 
   <section>
@@ -220,6 +233,8 @@
     const poc = data["databook/proof-of-cash"] || {};
     const cards = [
       ["Claims", counts.claims ?? 0],
+      ["Figures", counts.figures ?? 0],
+      ["Withheld", counts["refused-figures"] ?? 0],
       ["Drill trees", (data["databook/drill-trees"] || []).length],
       ["Findings", counts.findings ?? 0],
       ["Claim reviews", counts.reviews ?? 0],
@@ -238,6 +253,46 @@
       `<span class="badge">${esc(synthetic)}</span>`,
       `<span class="badge">read-only</span>`
     ].join("");
+  }
+
+  function scopeSummary(scope) {
+    const s = scope || {};
+    const period = s["scope/from"]
+      ? `${s["scope/from"]} → ${s["scope/to"]}`
+      : (s["scope/as-of"] || "—");
+    return `${s["scope/entity"] || "—"} · ${s["scope/statement"] || ""} · ${period} · ${s["scope/currency"] || ""}`;
+  }
+
+  function renderFigures(data) {
+    const figures = data["databook/figures"] || [];
+    const target = document.getElementById("figures");
+    if (!figures.length) {
+      target.innerHTML = `<p class="muted">No reported figures.</p>`;
+      return;
+    }
+    target.innerHTML = figures.map((fig) => {
+      const refused = fig["figure/status"] === "refused";
+      const body = refused
+        ? `<div class="withheld">
+             <div class="withhold-label">Amount withheld</div>
+             <div class="meta">${esc(fig["figure/message"])}</div>
+             <div class="meta">Reason: ${esc(fig["figure/reason"])} · entries: ${esc(fig["figure/of"])}</div>
+             <div class="chips">${(fig["figure/missing-entry-ids"] || []).map((id) =>
+               chip(`missing: ${id}`)).join("")}</div>
+           </div>`
+        : `<div class="figure-value">${esc(fig["figure/amount"])}</div>
+           <div class="meta">${esc(fig["figure/entries"])} contributing entries · evidence version:</div>
+           <div class="chips">${(fig["figure/evidence-version"] || []).map((hash) =>
+             chip(String(hash).slice(0, 16))).join("")}</div>`;
+      return `<article class="figure" data-status="${esc(fig["figure/status"])}">
+        <div class="figure-head">
+          <strong>${esc(fig["figure/label"])}</strong>
+          <span class="status ${refused ? "refused" : "passed"}">${esc(fig["figure/status"])}</span>
+        </div>
+        ${body}
+        <div class="meta">${esc(scopeSummary(fig["figure/scope"]))} · ${esc(fig["figure/id"])}</div>
+      </article>`;
+    }).join("");
   }
 
   function renderDrillNode(node, depth) {
@@ -408,6 +463,7 @@
     const response = await fetch("/api/databook");
     const data = await response.json();
     renderSummary(data);
+    renderFigures(data);
     renderDrillTrees(data);
     renderFindings(data);
     renderProofOfCash(data);

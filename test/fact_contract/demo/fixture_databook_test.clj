@@ -31,3 +31,20 @@
                 (:drill/children (first children))))
     (is (every? #(seq (:drill/evidence-refs %))
                 (:drill/children (first children))))))
+
+(deftest fixture-databook-includes-stated-and-refused-figures
+  (let [databook (fixture-databook/fixture-databook)
+        figures (:databook/figures databook)
+        refused (first (filter #(= :refused (:figure/status %)) figures))
+        stated (first (filter #(= :stated (:figure/status %)) figures))]
+    (is (= 2 (get-in databook [:databook/counts :figures])))
+    (is (= 1 (get-in databook [:databook/counts :refused-figures])))
+    (is (= :refused (:figure/status refused)))
+    (is (= :no-provenance (:figure/reason refused)))
+    (is (= ["demo-invoice-1003"] (:figure/missing-entry-ids refused)))
+    (is (= 3 (:figure/of refused)))
+    (is (not (contains? refused :figure/amount)))
+    (is (= :stated (:figure/status stated)))
+    (is (= 2000.00M (:figure/amount stated)))
+    (is (= 5 (:figure/entries stated)))
+    (is (set? (:figure/evidence-version stated)))))

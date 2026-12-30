@@ -14,6 +14,7 @@
    [fact-contract.core.check :as check]
    [fact-contract.core.claim :as claim]
    [fact-contract.core.drill :as drill]
+   [fact-contract.core.figure :as figure]
    [fact-contract.core.review :as review]
    [fact-contract.core.scope :as scope]
    [fact-contract.forensics.manual-journal-entry :as manual-je]
@@ -378,6 +379,67 @@
       :drill/check-report {:check-report/outcome (:check-report/outcome report)
                            :check-report/result-count (count (:check-report/results report))}}]))
 
+(def revenue-scope
+  {:scope/entity "sandbox"
+   :scope/statement :income-statement
+   :scope/figure "Revenue"
+   :scope/from "2026-11-01"
+   :scope/to "2026-11-30"
+   :scope/currency :USD})
+
+(defn- evidenced-leaf-nodes
+  [node]
+  (let [basis (:claim-node/basis node)]
+    (case (:basis/kind basis)
+      :evidenced [node]
+      :composed (mapcat evidenced-leaf-nodes (:basis/children basis))
+      :compared (mapcat evidenced-leaf-nodes [(:basis/left basis)
+                                              (:basis/right basis)])
+      [])))
+
+(defn- node->figure-entry
+  [node]
+  (let [claim (:claim-node/claim node)
+        ref (first (get-in node [:claim-node/basis :basis/evidence-refs]))]
+    {:entry/id (:claim/id claim)
+     :entry/amount (:claim/value claim)
+     :entry/evidence-ref ref}))
+
+(defn- revenue-figure-entry
+  [invoice-id amount evidenced?]
+  (cond-> {:entry/id invoice-id
+           :entry/amount amount}
+    evidenced?
+    (assoc :entry/evidence-ref
+           (ev/evidence-ref
+            {:snapshot demo-snapshot
+             :source :ledger
+             :source-tier :internal
+             :record-type :qbo-invoice
+             :record-id invoice-id
+             :record {:id invoice-id :amount amount}}))))
+
+(defn- demo-figures
+  []
+  (let [refused-revenue
+        (figure/figure
+         {:figure/id "demo-revenue-refused"
+          :figure/label "Revenue — cut-off support"
+          :figure/scope revenue-scope
+          :figure/contributions
+          [(revenue-figure-entry "demo-invoice-1001" 3200.00M true)
+           (revenue-figure-entry "demo-invoice-1002" 1800.00M true)
+           (revenue-figure-entry "demo-invoice-1003" 900.00M false)]})
+        stated-cash
+        (figure/figure
+         {:figure/id "demo-cash-stated"
+          :figure/label "Cash"
+          :figure/scope as-of-scope
+          :figure/contributions
+          (mapv node->figure-entry
+                (evidenced-leaf-nodes (demo-cash-drill-node)))})]
+    [refused-revenue stated-cash]))
+
 (defn- demo-reviews
   [claims]
   (if-let [node (first (filter #(= "demo-qbo-checking-balance"
@@ -416,6 +478,7 @@
         poc (demo-proof-of-cash)
         reviews (demo-reviews claims)
         drill-trees (demo-drill-trees)
+        figures (demo-figures)
         review-statuses (frequencies (map :review/status reviews))]
     {:databook/id "fixture-databook"
      :databook/title "Fact Contract Fixture Data Book"
@@ -423,8 +486,11 @@
      :databook/synthetic true
      :databook/counts {:claims (count claims)
                        :findings (count findings)
-                       :reviews (count reviews)}
+                       :reviews (count reviews)
+                       :figures (count figures)
+                       :refused-figures (count (filter figure/refused? figures))}
      :databook/claims (mapv claim-summary claims)
+     :databook/figures figures
      :databook/drill-trees drill-trees
      :databook/findings findings
      :databook/reviews reviews

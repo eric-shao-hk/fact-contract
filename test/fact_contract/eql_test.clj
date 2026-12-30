@@ -10,8 +10,8 @@
   [{:dashboard
     [{:dashboard/databook
       [:databook/id :databook/title :databook/mode
-       :databook/counts :databook/proof-of-cash
-       :databook/drill-trees
+       :databook/counts :databook/figures
+       :databook/proof-of-cash :databook/drill-trees
        {:databook/claims [:claim/id :claim/label]}
        {:databook/reviews [:review/id :review/status]}
        {:databook/findings
@@ -126,3 +126,23 @@
     (is (= 404 (:status response)))
     (is (= {:error "finding not found"} (:body response)))
     (is (empty? (review-store/all-reviews store)))))
+
+(deftest dashboard-eql-exposes-stated-and-refused-figures
+  (let [databook (fixture/fixture-databook)
+        store (review-store/memory-store)
+        response (eql/execute {:databook databook :store store}
+                              [{:dashboard
+                                [{:dashboard/databook
+                                  [:databook/counts :databook/figures]}]}])
+        data (get-in response [:body :dashboard :dashboard/databook])
+        figures (:databook/figures data)
+        refused (first (filter #(= :refused (:figure/status %)) figures))
+        stated (first (filter #(= :stated (:figure/status %)) figures))]
+    (is (= 200 (:status response)))
+    (is (= 2 (get-in data [:databook/counts :figures])))
+    (is (= 1 (get-in data [:databook/counts :refused-figures])))
+    (is (= :no-provenance (:figure/reason refused)))
+    (is (= ["demo-invoice-1003"] (:figure/missing-entry-ids refused)))
+    (is (not (contains? refused :figure/amount)))
+    (is (= :stated (:figure/status stated)))
+    (is (some? (:figure/amount stated)))))

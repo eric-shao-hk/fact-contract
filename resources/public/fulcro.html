@@ -68,7 +68,7 @@
     h2 { font-size: 1rem; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 .7rem; color: var(--text-2); }
     h2 .muted { font-weight: 400; font-size: .88rem; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: .7rem; }
-    .card, .finding, .claim, .poc-card, .review, .drill-tree {
+    .card, .finding, .claim, .poc-card, .review, .drill-tree, .figure {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -135,6 +135,14 @@
     .review .line { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
     .review strong { font-size: .88rem; }
     .muted { color: var(--muted); }
+    .figure { padding: .9rem 1rem; border-left: 3px solid var(--good); }
+    .figure[data-status="refused"] { border-left-color: var(--bad); }
+    .figure-head { display: flex; justify-content: space-between; gap: .7rem; align-items: center; flex-wrap: wrap; }
+    .figure-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; margin-top: .3rem; font-variant-numeric: tabular-nums; }
+    .figure .status.refused { color: var(--bad); background: var(--bad-bg); border-color: var(--bad-border); }
+    .figure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; }
+    .withheld { margin-top: .45rem; padding: .55rem .65rem; border-radius: 8px; background: var(--bad-bg); border: 1px solid var(--bad-border); }
+    .withhold-label { color: var(--bad); font-weight: 700; font-size: .86rem; text-transform: uppercase; letter-spacing: .04em; }
     footer {
       padding: 1.2rem clamp(1rem, 4vw, 3rem) 2.5rem; color: var(--muted); font-size: .8rem;
       border-top: 1px solid var(--border); background: var(--surface);

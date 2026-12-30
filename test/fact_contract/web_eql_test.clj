@@ -40,6 +40,7 @@
   [{:dashboard
     [{:dashboard/databook
       [:databook/id :databook/title :databook/mode
+       :databook/counts :databook/figures
        {:databook/findings [:finding/id :finding/status]}]}
      {:dashboard/store-info [:store/backend :databook/revision-count]}]}])
 
@@ -57,6 +58,12 @@
         (is (= :fixture (get-in dashboard [:dashboard/databook :databook/mode])))
         (is (= 5 (count (get-in dashboard
                                 [:dashboard/databook :databook/findings]))))
+        (let [figures (get-in dashboard [:dashboard/databook :databook/figures])
+              refused (first (filter #(= :refused (:figure/status %)) figures))]
+          (is (= 2 (count figures)))
+          (is (= :no-provenance (:figure/reason refused)))
+          (is (= ["demo-invoice-1003"] (:figure/missing-entry-ids refused)))
+          (is (not (contains? refused :figure/amount))))
         (is (= "memory"
                (get-in dashboard [:dashboard/store-info :store/backend])))
         (is (= 0 (get-in dashboard
