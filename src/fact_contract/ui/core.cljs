@@ -134,6 +134,62 @@
       (dom/span {:className "badge"} (if synthetic? "synthetic fixtures" "live"))
       (dom/span {:className "badge"} "read-only"))))
 
+(defn- render-proof-of-cash
+  [poc]
+  (if-not (:proof-of-cash/id poc)
+    (dom/p {:className "muted"}
+      (str (or (:proof-of-cash/reason poc) "Not available")))
+    (let [adjustments (:proof-of-cash/adjustments poc)
+          items [["Overall" (:proof-of-cash/outcome poc)]
+                 ["Book side" (:proof-of-cash/book-outcome poc)]
+                 ["Bank side" (:proof-of-cash/bank-outcome poc)]
+                 ["Bridge" (:proof-of-cash/bridge-outcome poc)]]]
+      (dom/div {}
+        (dom/div {:className "poc-grid"}
+          (mapv (fn [[label value]]
+                  (dom/div {:className "poc-card" :key label}
+                    (dom/div {:className "label"} label)
+                    (dom/div {:className "value"} (str value))))
+                items))
+        (dom/div {:className "chips" :style {:marginTop ".8rem"}}
+          (if (seq adjustments)
+            (mapv (fn [item]
+                    (dom/span {:className "chip"
+                               :key (str (:reconciling-item/type item)
+                                         (:reconciling-item/effect item))}
+                      (str (:reconciling-item/type item) " "
+                           (:reconciling-item/effect item) " "
+                           (:reconciling-item/value item))))
+                  adjustments)
+            (chip "no adjustments")))))))
+
+(defn- render-claim
+  [claim]
+  (dom/article {:className "claim" :key (:claim/id claim)}
+    (dom/h3 {}
+      (str (:claim/label claim) " ")
+      (dom/span {:className "value"} (str "= " (:claim/value claim))))
+    (dom/div {:className "meta"}
+      (str (:claim/id claim) " · " (:claim/assertion claim)
+           " · " (:claim/owner claim)))
+    (evidence-chips (:claim/evidence claim))))
+
+(defn- render-claim-review
+  [review]
+  (let [status (:review/status review)]
+    (dom/article {:className "review" :key (:review/id review)}
+      (dom/div {:className "line"}
+        (dom/strong {} (str (:review/id review)))
+        (dom/span {:className (str "status " (status-class status))}
+          (str status)))
+      (dom/div {:className "meta"}
+        (str (:review/target-claim-id review)
+             " @ " (:review/target-claim-version review)
+             " · " (:review/conclusion review)))
+      (dom/div {:className "meta"}
+        (str "Reviewer: " (:review/reviewer review)
+             " · " (:review/reviewed-at review))))))
+
 (defsc Root [this {:ui/keys [databook loading? error]}]
   {:query [:ui/loading? :ui/error :ui/databook]
    :initial-state {:ui/loading? true
@@ -167,7 +223,33 @@
             (let [trees (:databook/drill-trees databook)]
               (if (seq trees)
                 (dom/div {} (mapv render-drill-tree trees))
-                (dom/p {:className "muted"} "No drill trees."))))))
+                (dom/p {:className "muted"} "No drill trees.")))))
+        (dom/section {}
+          (dom/h2 {} "Proof of cash")
+          (cond
+            loading? (dom/p {:className "muted"} "Loading proof of cash…")
+            error (dom/p {:className "muted"} (str "Could not load data book: " error))
+            :else (render-proof-of-cash (or (:databook/proof-of-cash databook) {}))))
+        (dom/section {}
+          (dom/h2 {} "Claims")
+          (cond
+            loading? (dom/p {:className "muted"} "Loading claims…")
+            error (dom/p {:className "muted"} (str "Could not load data book: " error))
+            :else
+            (let [claims (:databook/claims databook)]
+              (if (seq claims)
+                (dom/div {:className "two-col"} (mapv render-claim claims))
+                (dom/p {:className "muted"} "No claims.")))))
+        (dom/section {}
+          (dom/h2 {} "Claim reviews " (dom/span {:className "muted"} "— current vs stale"))
+          (cond
+            loading? (dom/p {:className "muted"} "Loading claim reviews…")
+            error (dom/p {:className "muted"} (str "Could not load data book: " error))
+            :else
+            (let [reviews (:databook/reviews databook)]
+              (if (seq reviews)
+                (dom/div {:className "two-col"} (mapv render-claim-review reviews))
+                (dom/p {:className "muted"} "No claim reviews."))))))
       (dom/footer {}
         "Synthetic fixture data. "
         (dom/a {:href "/"} "Open the classic fixture page")
