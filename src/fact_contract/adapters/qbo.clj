@@ -280,3 +280,37 @@
      :payment/linked-txns linked-txns
      :payment/evidence-ref ref}))
 
+(defn normalize-credit-memo
+  "Normalize one raw QBO CreditMemo row into a plain credit memo record with
+  an evidence reference. Amounts are parsed to BigDecimal; linked transactions
+  keep their id and normalized type; malformed rows fail loudly."
+  [{:keys [snapshot row]}]
+  (when-not (map? row)
+    (invalid! "QBO CreditMemo row must be a map" {:row row}))
+  (let [credit-memo-id (ensure-qbo-id! row)
+        txn-date (ensure-txn-date! row)
+        {:keys [customer-id customer-name]} (normalize-customer-ref row)
+        doc-number (or (:DocNumber row) "")
+        total (parse-entity-amount (:TotalAmt row) "TotalAmt" row)
+        balance (parse-entity-amount (:Balance row) "Balance" row)
+        linked-txns (normalize-linked-txns row)
+        ref (evidence/evidence-ref
+             {:snapshot snapshot
+              :source :ledger
+              :source-tier :internal
+              :record-type :qbo-credit-memo
+              :record-id credit-memo-id
+              :record row
+              :locator (cond-> {:credit-memo-id credit-memo-id}
+                         (not-empty (str doc-number))
+                         (assoc :doc-number (str doc-number)))})]
+    {:credit-memo/id credit-memo-id
+     :credit-memo/doc-number (str doc-number)
+     :credit-memo/txn-date txn-date
+     :credit-memo/customer-id customer-id
+     :credit-memo/customer-name customer-name
+     :credit-memo/total total
+     :credit-memo/balance balance
+     :credit-memo/linked-txns linked-txns
+     :credit-memo/evidence-ref ref}))
+

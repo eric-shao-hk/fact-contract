@@ -1,0 +1,26 @@
+{:snapshot-id "qbo-credit-memo-snapshot-2026-11-30"
+ :captured-at "2026-12-30T00:00:00Z"
+ :fixture/synthetic true
+ :realm-id "sandbox-realm"
+ :credit-memos
+ [{:Id "7001"
+   :DocNumber "CM-7001"
+   :TxnDate "2026-12-03"
+   :CustomerRef {:value "1" :name "Acme"}
+   :TotalAmt "500.00"
+   :Balance "500.00"
+   :LinkedTxn [{:TxnId "1002" :TxnType "Invoice"}]}
+  {:Id "7002"
+   :DocNumber "CM-7002"
+   :TxnDate "2026-11-25"
+   :CustomerRef {:value "1" :name "Acme"}
+   :TotalAmt "200.00"
+   :Balance "200.00"
+   :LinkedTxn [{:TxnId "1001" :TxnType "Invoice"}]}
+  {:Id "7003"
+   :DocNumber "CM-7003"
+   :TxnDate "2026-12-05"
+   :CustomerRef {:value "2" :name "Beta"}
+   :TotalAmt "300.00"
+   :Balance "300.00"
+   :LinkedTxn [{:TxnId "1001" :TxnType "Invoice"}]}]}
