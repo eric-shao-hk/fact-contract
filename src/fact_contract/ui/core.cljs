@@ -35,7 +35,7 @@
 
 (defn load-databook!
   []
-  (merge-root! {:ui/loading? true :ui/error nil})
+  (merge-root! {:ui/error nil})
   (-> (get-json "/api/databook")
       (.then (fn [databook]
                (merge-root! {:ui/databook databook
@@ -190,11 +190,95 @@
         (str "Reviewer: " (:review/reviewer review)
              " · " (:review/reviewed-at review))))))
 
-(defsc Root [this {:ui/keys [databook loading? error]}]
-  {:query [:ui/loading? :ui/error :ui/databook]
+(defn- save-review!
+  [finding-id conclusion reviewer management-response]
+  (merge-root! {:ui/saving finding-id
+                :ui/notice nil
+                :ui/action-error nil})
+  (let [payload (clj->js {"finding-id" finding-id
+                          "reviewer" reviewer
+                          "conclusion" conclusion
+                          "management-response" management-response})]
+    (-> (js/fetch "/api/finding-reviews"
+                  (clj->js {:method "POST"
+                            :headers {"Content-Type" "application/json"}
+                            :body (js/JSON.stringify payload)}))
+        (.then (fn [response]
+                 (-> (.json response)
+                     (.then (fn [body]
+                              {:ok (.-ok response)
+                               :body (json->clj body)})))))
+        (.then (fn [{:keys [ok body]}]
+                 (if ok
+                   (do
+                     (merge-root! {:ui/saving nil
+                                   :ui/notice "Review saved."
+                                   :ui/action-error nil})
+                     (load-databook!))
+                   (merge-root! {:ui/saving nil
+                                 :ui/action-error
+                                 (or (:error body) "Could not save review.")}))))
+        (.catch (fn [error]
+                  (merge-root! {:ui/saving nil
+                                :ui/action-error
+                                (or (.-message error) (str error))}))))))
+
+(defn- render-finding
+  [finding saving]
+  (let [finding-id (:finding/id finding)
+        status (:finding/status finding)
+        rule (:finding/rule finding)
+        evidence-refs (:finding/evidence-refs finding)
+        saving? (= saving finding-id)]
+    (dom/article {:className "finding"
+                  :data-status (status-class status)
+                  :key finding-id}
+      (dom/div {:className "finding-head"}
+        (dom/span {:className "type"} (str (:finding/type finding)))
+        (dom/span {:className (str "status " (status-class status))}
+          (str (or status "open"))))
+      (dom/h3 {} (str (:finding/message finding)))
+      (dom/p {:className "question"}
+        (dom/strong {} "Question for management: ")
+        (str (:finding/question finding)))
+      (dom/div {:className "meta"}
+        (str "Rule: " (:rule/id rule) " / " (:rule/version rule)
+             " · ID: " finding-id))
+      (evidence-chips evidence-refs)
+      (dom/form {:className "review-form"
+                 :onSubmit (fn [event]
+                             (.preventDefault event)
+                             (let [form (.-currentTarget event)
+                                   data (js/FormData. form)]
+                               (save-review!
+                                finding-id
+                                (.get data "conclusion")
+                                (or (.get data "reviewer") "demo-advisor")
+                                (or (.get data "management-response") ""))))}
+        (dom/select {:name "conclusion"
+                     :defaultValue "open-item"
+                     :aria-label "Conclusion"}
+          (dom/option {:value "open-item"} "open-item")
+          (dom/option {:value "exception"} "exception")
+          (dom/option {:value "no-exception"} "no-exception"))
+        (dom/input {:name "reviewer"
+                    :defaultValue "demo-advisor"
+                    :aria-label "Reviewer"})
+        (dom/input {:name "management-response"
+                    :placeholder "Management response (optional for open-item)"
+                    :aria-label "Management response"})
+        (dom/button {:type "submit" :disabled saving?}
+          (if saving? "Saving…" "Save review"))))))
+
+(defsc Root [this {:ui/keys [databook loading? error saving notice action-error]}]
+  {:query [:ui/loading? :ui/error :ui/databook
+           :ui/saving :ui/notice :ui/action-error]
    :initial-state {:ui/loading? true
                    :ui/error nil
-                   :ui/databook nil}}
+                   :ui/databook nil
+                   :ui/saving nil
+                   :ui/notice nil
+                   :ui/action-error nil}}
   (let [title (or (:databook/title databook) "Fact Contract Fixture Data Book")
         mode (or (:databook/mode databook) "unknown")]
     (dom/div {:className "app-shell"}
@@ -224,6 +308,23 @@
               (if (seq trees)
                 (dom/div {} (mapv render-drill-tree trees))
                 (dom/p {:className "muted"} "No drill trees.")))))
+        (dom/section {}
+          (dom/h2 {} "Forensic findings "
+            (dom/span {:className "muted"}
+              "— finding candidate → question → advisor review"))
+          (cond
+            loading? (dom/p {:className "muted"} "Loading findings…")
+            error (dom/p {:className "muted"} (str "Could not load data book: " error))
+            :else
+            (dom/div {}
+              (when notice
+                (dom/p {:className "notice"} notice))
+              (when action-error
+                (dom/p {:className "action-error"} action-error))
+              (let [findings (:databook/findings databook)]
+                (if (seq findings)
+                  (mapv #(render-finding % saving) findings)
+                  (dom/p {:className "muted"} "No findings."))))))
         (dom/section {}
           (dom/h2 {} "Proof of cash")
           (cond
