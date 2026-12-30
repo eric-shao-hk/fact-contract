@@ -83,4 +83,19 @@
                              :conclusion :open-item
                              :reviewed-evidence-hashes (finding-review/evidence-hashes finding)
                              :reviewed-at "2026-12-30T00:00:00Z"})]
-      (is (= "" (:finding-review/management-response without-response))))))
+      (is (= "" (:finding-review/management-response without-response)))
+      (is (= [] (:finding-review/response-evidence-refs without-response))))))
+
+(deftest response-evidence-makes-open-item-answered
+  (let [evidence-ref (first (:finding/evidence-refs finding))
+        review (finding-review/finding-review
+                {:id "finding-review-evidence"
+                 :finding-id (:finding/id finding)
+                 :reviewer "advisor"
+                 :conclusion :open-item
+                 :response-evidence-refs [evidence-ref]
+                 :reviewed-evidence-hashes (finding-review/evidence-hashes finding)
+                 :reviewed-at "2026-12-30T00:00:00Z"})]
+    (is (s/valid? ::finding-review/finding-review review))
+    (is (= [evidence-ref] (:finding-review/response-evidence-refs review)))
+    (is (= :answered (finding-review/effective-status finding review)))))

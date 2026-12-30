@@ -18,6 +18,8 @@
 (s/def :finding-review/finding-id (s/and string? not-empty))
 (s/def :finding-review/reviewer (s/and string? not-empty))
 (s/def :finding-review/management-response string?)
+(s/def :finding-review/response-evidence-refs
+  (s/coll-of ::claim/evidence-ref :kind vector?))
 (s/def :finding-review/conclusion #{:no-exception :exception :open-item})
 (s/def :finding-review/reviewed-evidence-hashes
   (s/coll-of (s/and string? not-empty) :kind set?))
@@ -28,6 +30,7 @@
                        :finding-review/finding-id
                        :finding-review/reviewer
                        :finding-review/management-response
+                       :finding-review/response-evidence-refs
                        :finding-review/conclusion
                        :finding-review/reviewed-evidence-hashes
                        :finding-review/reviewed-at])
@@ -35,6 +38,7 @@
                         :finding-review/finding-id
                         :finding-review/reviewer
                         :finding-review/management-response
+                        :finding-review/response-evidence-refs
                         :finding-review/conclusion
                         :finding-review/reviewed-evidence-hashes
                         :finding-review/reviewed-at})))
@@ -61,14 +65,15 @@
 (defn finding-review
   "Build a finding review bound to the finding id and current evidence hashes.
   Management response is optional and defaults to an empty string."
-  [{:keys [id finding-id reviewer management-response conclusion
-           reviewed-evidence-hashes reviewed-at]}]
+  [{:keys [id finding-id reviewer management-response response-evidence-refs
+           conclusion reviewed-evidence-hashes reviewed-at]}]
   (ensure-valid!
    ::finding-review
    {:finding-review/id id
     :finding-review/finding-id finding-id
     :finding-review/reviewer reviewer
     :finding-review/management-response (or management-response "")
+    :finding-review/response-evidence-refs (vec (or response-evidence-refs []))
     :finding-review/conclusion conclusion
     :finding-review/reviewed-evidence-hashes (set reviewed-evidence-hashes)
     :finding-review/reviewed-at reviewed-at}
@@ -107,7 +112,8 @@
       (case (:finding-review/conclusion review)
         :no-exception :dismissed
         :exception :confirmed
-        :open-item (if (seq (:finding-review/management-response review))
+        :open-item (if (or (seq (:finding-review/management-response review))
+                           (seq (:finding-review/response-evidence-refs review)))
                      :answered
                      :open)))))
 
