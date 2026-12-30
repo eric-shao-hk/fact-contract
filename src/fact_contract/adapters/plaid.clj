@@ -16,19 +16,23 @@
   [message data]
   (throw (ex-info message data)))
 
-(defn- parse-amount
-  [value balance-kind row]
+(defn- parse-number
+  [value field row]
   (cond
     (number? value) (bigdec value)
     (and (string? value) (not (str/blank? value)))
     (try
       (bigdec (str/trim value))
       (catch NumberFormatException _
-        (invalid! (str "Invalid Plaid " (name balance-kind) " balance")
-                  {:balance-kind balance-kind :value value :row row})))
+        (invalid! (str "Invalid Plaid " field)
+                  {:field field :value value :row row})))
     :else
-    (invalid! (str "Missing Plaid " (name balance-kind) " balance")
-              {:balance-kind balance-kind :value value :row row})))
+    (invalid! (str "Missing Plaid " field)
+              {:field field :value value :row row})))
+
+(defn- parse-amount
+  [value balance-kind row]
+  (parse-number value (str (name balance-kind) " balance") row))
 
 (defn- ensure-account-id!
   [row]
@@ -84,3 +88,56 @@
             :provenance :plaid-account-balance
             :version (or claim-version default-claim-version)})]
     (claim/evidenced-node c [ref])))
+
+(defn- ensure-string-field!
+  [row field]
+  (let [v (get row field)]
+    (when-not (and (or (string? v) (number? v))
+                   (not (str/blank? (str v))))
+      (invalid! (str "Missing Plaid " field) {:field field :row row}))
+    (str v)))
+
+(defn normalize-transaction
+  "Normalize one raw Plaid transaction row into a plain transaction record
+  with an external EvidenceRef. Plaid keeps its raw amount sign (positive =
+  money leaving the account); :plaid-transaction/flow exposes an explicit
+  :outflow / :inflow / :zero direction."
+  [{:keys [snapshot row]}]
+  (when-not (map? row)
+    (invalid! "Plaid transaction row must be a map" {:row row}))
+  (let [transaction-id (ensure-string-field! row :transaction_id)
+        account-id (ensure-string-field! row :account_id)
+        date (ensure-string-field! row :date)
+        raw-amount (parse-number (:amount row) "transaction amount" row)
+        pending (if (contains? row :pending)
+                  (:pending row)
+                  false)
+        _ (when-not (boolean? pending)
+            (invalid! "Plaid pending flag must be boolean" {:pending pending :row row}))
+        flow (cond
+               (pos? raw-amount) :outflow
+               (neg? raw-amount) :inflow
+               :else :zero)
+        ref (evidence/evidence-ref
+             {:snapshot snapshot
+              :source :bank
+              :source-tier :external
+              :record-type :plaid-transaction
+              :record-id transaction-id
+              :record row
+              :locator {:transaction-id transaction-id
+                        :account-id account-id}})]
+    {:plaid-transaction/id transaction-id
+     :plaid-transaction/account-id account-id
+     :plaid-transaction/date date
+     :plaid-transaction/authorized-date (:authorized_date row)
+     :plaid-transaction/name (or (not-empty (str (:name row "")))
+                                 (not-empty (str (:merchant_name row "")))
+                                 "")
+     :plaid-transaction/merchant-name (:merchant_name row)
+     :plaid-transaction/amount raw-amount
+     :plaid-transaction/flow flow
+     :plaid-transaction/pending pending
+     :plaid-transaction/currency (:iso_currency_code row)
+     :plaid-transaction/evidence-ref ref}))
+
