@@ -46,29 +46,18 @@
              (swap! seen conj {:path path :body body})
              (cond
                (= "/sandbox/public_token/create" path)
-               (do
-                 (is (= "dummy-client" (:client_id body)))
-                 (is (= "dummy-secret" (:secret body)))
-                 (is (= "ins_109508" (:institution_id body)))
-                 (send-json exchange 200 {:public_token "public-1"}))
+               (send-json exchange 200 {:public_token "public-1"})
 
                (= "/item/public_token/exchange" path)
-               (do
-                 (is (= "public-1" (:public_token body)))
-                 (send-json exchange 200 {:access_token "access-1"
-                                          :item_id "item-1"}))
+               (send-json exchange 200 {:access_token "access-1"
+                                        :item_id "item-1"})
 
                (= "/accounts/get" path)
-               (do
-                 (is (= "access-1" (:access_token body)))
-                 (send-json exchange 200 {:accounts [{:account_id "acc-1"
-                                                      :name "Plaid Checking"}]}))
+               (send-json exchange 200 {:accounts [{:account_id "acc-1"
+                                                    :name "Plaid Checking"}]})
 
                (= "/transactions/sync" path)
-               (do
-                 (is (= "access-1" (:access_token body)))
-                 (is (= "cursor-1" (:cursor body)))
-                 (send-json exchange 200 {:added [] :next_cursor "cursor-2"}))
+               (send-json exchange 200 {:added [] :next_cursor "cursor-2"})
 
                :else (send-json exchange 404 {:error "not found"})))))]
     (try
@@ -76,7 +65,22 @@
             public (client/create-sandbox-public-token cfg {})
             exchanged (client/exchange-public-token cfg (:public-token public))
             accounts (client/get-accounts cfg (:access-token exchanged))
-            sync (client/sync-transactions cfg (:access-token exchanged) "cursor-1")]
+            sync (client/sync-transactions cfg (:access-token exchanged) "cursor-1")
+            by-path (into {} (map (juxt :path :body)) @seen)]
+        (is (= "dummy-client"
+               (get-in by-path ["/sandbox/public_token/create" :client_id])))
+        (is (= "dummy-secret"
+               (get-in by-path ["/sandbox/public_token/create" :secret])))
+        (is (= "ins_109508"
+               (get-in by-path ["/sandbox/public_token/create" :institution_id])))
+        (is (= "public-1"
+               (get-in by-path ["/item/public_token/exchange" :public_token])))
+        (is (= "access-1"
+               (get-in by-path ["/accounts/get" :access_token])))
+        (is (= "access-1"
+               (get-in by-path ["/transactions/sync" :access_token])))
+        (is (= "cursor-1"
+               (get-in by-path ["/transactions/sync" :cursor])))
         (is (= "public-1" (:public-token public)))
         (is (= "access-1" (:access-token exchanged)))
         (is (= "item-1" (:item-id exchanged)))

@@ -37,7 +37,8 @@
                                       (make-array FileAttribute 0))))
 
 (deftest fetch-trial-balance-snapshot-refreshes-fetches-and-parses
-  (let [{:keys [server base-url]}
+  (let [seen (atom {})
+        {:keys [server base-url]}
         (start-fake-server
          (fn [^HttpExchange exchange]
            (let [path (.getPath (.getRequestURI exchange))]
@@ -51,12 +52,9 @@
 
                (= "/v3/company/realm-1/reports/TrialBalance" path)
                (do
-                 (is (= "Bearer access-1"
-                        (.getFirst (.getRequestHeaders exchange) "Authorization")))
-                 (is (re-find #"start_date=2026-11-01"
-                              (str (.getRequestURI exchange))))
-                 (is (re-find #"end_date=2026-11-30"
-                              (str (.getRequestURI exchange))))
+                 (swap! seen assoc
+                        :auth (.getFirst (.getRequestHeaders exchange) "Authorization")
+                        :uri (str (.getRequestURI exchange)))
                  (send-json exchange 200
                             {:Header {:ReportName "TrialBalance"}
                              :Rows {:Row [{:ColData [{:value "Checking" :id "35"}
@@ -85,6 +83,9 @@
                        :end-date "2026-11-30"
                        :captured-at "2026-12-30T00:00:00Z"
                        :snapshot-id "snap-1"})]
+        (is (= "Bearer access-1" (:auth @seen)))
+        (is (re-find #"start_date=2026-11-01" (:uri @seen)))
+        (is (re-find #"end_date=2026-11-30" (:uri @seen)))
         (is (= "snap-1" (:snapshot-id snapshot)))
         (is (= "2026-12-30T00:00:00Z" (:captured-at snapshot)))
         (is (= "realm-1" (:realm-id snapshot)))
