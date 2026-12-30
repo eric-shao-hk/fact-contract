@@ -1,0 +1,277 @@
+(ns fact-contract.demo.fixture-databook
+  "Build a synthetic fixture-backed data book for the first runnable demo.
+
+  The data book uses the same pure adapters, accounting operations, and
+  forensic patterns as the rest of the project. It is explicitly synthetic and
+  requires no QBO/Plaid login or network access."
+  (:require
+   [clojure.edn :as edn]
+   [clojure.java.io :as io]
+   [fact-contract.accounting.proof-of-cash :as proof-of-cash]
+   [fact-contract.adapters.evidence :as ev]
+   [fact-contract.adapters.plaid :as plaid]
+   [fact-contract.adapters.qbo :as qbo]
+   [fact-contract.core.claim :as claim]
+   [fact-contract.core.scope :as scope]
+   [fact-contract.forensics.manual-journal-entry :as manual-je]
+   [fact-contract.forensics.period-end-invoice-uncollected :as uncollected]
+   [fact-contract.forensics.post-period-credit-memo :as credit-memo]
+   [fact-contract.forensics.revenue-ar-cash :as revenue-ar-cash]))
+
+(defn- load-fixture
+  [name]
+  (let [resource (io/resource (str "fixtures/" name))]
+    (when-not resource
+      (throw (ex-info "Missing demo fixture resource"
+                      {:resource (str "fixtures/" name)})))
+    (-> resource slurp edn/read-string)))
+
+(def as-of-scope
+  {:scope/entity "sandbox"
+   :scope/statement :balance-sheet
+   :scope/figure "Cash"
+   :scope/as-of "2026-11-30"
+   :scope/currency :USD})
+
+(def period-scope
+  {:scope/entity "sandbox"
+   :scope/statement :balance-sheet
+   :scope/figure "Cash"
+   :scope/from "2026-11-01"
+   :scope/to "2026-11-30"
+   :scope/currency :USD})
+
+(def demo-snapshot
+  {:snapshot-id "demo-synthetic-snapshot-2026-11-30"
+   :captured-at "2026-12-30T00:00:00Z"})
+
+(defn- normalize-invoices
+  [snapshot]
+  (mapv #(qbo/normalize-invoice {:snapshot snapshot :row %})
+        (:invoices snapshot)))
+
+(defn- normalize-credit-memos
+  [snapshot]
+  (mapv #(qbo/normalize-credit-memo {:snapshot snapshot :row %})
+        (:credit-memos snapshot)))
+
+(defn- normalize-payments
+  [snapshot]
+  (mapv #(qbo/normalize-payment {:snapshot snapshot :row %})
+        (:payments snapshot)))
+
+(defn- normalize-journal-entries
+  [snapshot]
+  (mapv #(qbo/normalize-journal-entry {:snapshot snapshot :row %})
+        (:journal-entries snapshot)))
+
+(defn- claim-summary
+  [node]
+  (let [c (:claim-node/claim node)
+        refs (get-in node [:claim-node/basis :basis/evidence-refs])]
+    {:claim/id (:claim/id c)
+     :claim/label (:claim/label c)
+     :claim/value (:claim/value c)
+     :claim/owner (:claim/owner c)
+     :claim/assertion (:claim/assertion c)
+     :claim/scope (:claim/scope c)
+     :claim/evidence (mapv #(select-keys %
+                                        [:evidence/source
+                                         :evidence/source-tier
+                                         :evidence/record-type
+                                         :evidence/record-id
+                                         :evidence/content-hash])
+                           refs)}))
+
+(defn- load-account-claims
+  []
+  (let [tb-snapshot (load-fixture "qbo-trial-balance.edn")
+        checking-row (first (filter #(= "35" (:account-id %))
+                                    (get-in tb-snapshot [:trial-balance :rows])))
+        checking-node (qbo/trial-balance-account-node
+                       {:snapshot tb-snapshot
+                        :row checking-row
+                        :scope as-of-scope
+                        :claim-id "demo-qbo-checking-balance"})
+        plaid-snapshot (load-fixture "plaid-accounts.edn")
+        account-row (first (get-in plaid-snapshot [:accounts :accounts]))
+        plaid-node (plaid/account-balance-node
+                    {:snapshot plaid-snapshot
+                     :row account-row
+                     :scope as-of-scope
+                     :claim-id "demo-plaid-checking-balance"})]
+    [checking-node plaid-node]))
+
+(defn- load-findings
+  []
+  (let [je-snapshot (load-fixture "qbo-journal-entries.edn")
+        je-entries (normalize-journal-entries je-snapshot)
+        invoice-snapshot (load-fixture "qbo-invoices.edn")
+        invoices (normalize-invoices invoice-snapshot)
+        payment-snapshot (load-fixture "qbo-payments.edn")
+        payments (normalize-payments payment-snapshot)
+        cm-snapshot (load-fixture "qbo-credit-memos.edn")
+        credit-memos (normalize-credit-memos cm-snapshot)
+        manual-findings (manual-je/period-end-findings
+                         je-entries
+                         {:period-end "2026-11-30"})
+        credit-memo-findings (credit-memo/post-period-credit-memo-findings
+                              {:invoices invoices
+                               :credit-memos credit-memos}
+                              {:period-end "2026-11-30"})
+        uncollected-findings (uncollected/uncollected-findings
+                              {:invoices invoices
+                               :payments payments}
+                              {:period-end "2026-11-30"})
+        revenue-ar-cash-findings
+        (revenue-ar-cash/divergence-findings
+         {:invoices [(qbo/normalize-invoice
+                      {:snapshot demo-snapshot
+                       :row {:Id "demo-sep-invoice"
+                             :DocNumber "DEMO-SEP"
+                             :TxnDate "2026-09-15"
+                             :CustomerRef {:value "1" :name "Demo Customer"}
+                             :TotalAmt "1000.00"
+                             :Balance "1000.00"}})
+                     (qbo/normalize-invoice
+                      {:snapshot demo-snapshot
+                       :row {:Id "demo-oct-invoice"
+                             :DocNumber "DEMO-OCT"
+                             :TxnDate "2026-10-15"
+                             :CustomerRef {:value "1" :name "Demo Customer"}
+                             :TotalAmt "1300.00"
+                             :Balance "1300.00"}})
+                     (qbo/normalize-invoice
+                      {:snapshot demo-snapshot
+                       :row {:Id "demo-nov-invoice"
+                             :DocNumber "DEMO-NOV"
+                             :TxnDate "2026-11-15"
+                             :CustomerRef {:value "1" :name "Demo Customer"}
+                             :TotalAmt "1500.00"
+                             :Balance "1500.00"}})]
+          :payments [(qbo/normalize-payment
+                      {:snapshot demo-snapshot
+                       :row {:Id "demo-sep-payment"
+                             :TxnDate "2026-09-20"
+                             :CustomerRef {:value "1" :name "Demo Customer"}
+                             :TotalAmt "950.00"
+                             :UnappliedAmt "0.00"}})
+                     (qbo/normalize-payment
+                      {:snapshot demo-snapshot
+                       :row {:Id "demo-oct-payment"
+                             :TxnDate "2026-10-20"
+                             :CustomerRef {:value "1" :name "Demo Customer"}
+                             :TotalAmt "1000.00"
+                             :UnappliedAmt "0.00"}})
+                     (qbo/normalize-payment
+                      {:snapshot demo-snapshot
+                       :row {:Id "demo-nov-payment"
+                             :TxnDate "2026-11-20"
+                             :CustomerRef {:value "1" :name "Demo Customer"}
+                             :TotalAmt "1000.00"
+                             :UnappliedAmt "0.00"}})]
+          :ar-balances
+          (mapv (fn [[period value]]
+                  {:ar-balance/period period
+                   :ar-balance/value value
+                   :ar-balance/evidence-ref
+                   (ev/evidence-ref
+                    {:snapshot demo-snapshot
+                     :source :ledger
+                     :source-tier :internal
+                     :record-type :demo-ar-balance
+                     :record-id (str "ar-" period)
+                     :record {:period period :value value}})})
+                [["2026-09" 200M]
+                 ["2026-10" 500M]
+                 ["2026-11" 1000M]])}
+         {})]
+    (vec (concat manual-findings
+                 credit-memo-findings
+                 uncollected-findings
+                 revenue-ar-cash-findings))))
+
+(defn- demo-cash-node
+  [id label value record-id source source-tier]
+  (let [ref (ev/evidence-ref
+             {:snapshot demo-snapshot
+              :source source
+              :source-tier source-tier
+              :record-type :demo-cash-fact
+              :record-id record-id
+              :record {:id record-id :label label :value value}})
+        c (claim/claim
+           {:id id
+            :label label
+            :value value
+            :owner :management
+            :assertion :accuracy
+            :scope period-scope
+            :provenance :demo-fixture
+            :version "2026-11"})]
+    (claim/evidenced-node c [ref])))
+
+(defn- demo-proof-of-cash
+  []
+  (let [book {:opening (demo-cash-node "demo-book-opening" "Book opening cash"
+                                      1000.00M "book-opening" :ledger :internal)
+              :deposits [(demo-cash-node "demo-book-deposit" "Book deposit"
+                                         300.00M "book-deposit" :ledger :internal)]
+              :withdrawals [(demo-cash-node "demo-book-withdrawal" "Book withdrawal"
+                                            100.00M "book-withdrawal" :ledger :internal)]
+              :closing (demo-cash-node "demo-book-closing" "Book closing cash"
+                                       1200.00M "book-closing" :ledger :internal)}
+        bank {:opening (demo-cash-node "demo-bank-opening" "Bank opening cash"
+                                      1000.00M "bank-opening" :bank :external)
+              :deposits [(demo-cash-node "demo-bank-deposit" "Bank deposit"
+                                         300.00M "bank-deposit" :bank :external)]
+              :withdrawals []
+              :closing (demo-cash-node "demo-bank-closing" "Bank closing cash"
+                                       1300.00M "bank-closing" :bank :external)}
+        reconciling-items [{:reconciling-item/type :outstanding-check
+                            :reconciling-item/effect :add
+                            :reconciling-item/claim
+                            (demo-cash-node "demo-outstanding-check"
+                                            "Outstanding check"
+                                            100.00M "outstanding-check-100"
+                                            :ledger :internal)}]
+        result (proof-of-cash/proof-of-cash
+                {:id "demo-poc-2026-11"
+                 :scope period-scope
+                 :book book
+                 :bank bank
+                 :reconciling-items reconciling-items})]
+    {:proof-of-cash/id (:proof-of-cash/id result)
+     :proof-of-cash/outcome (:proof-of-cash/outcome result)
+     :proof-of-cash/book-outcome (get-in result [:proof-of-cash/book
+                                                 :roll-forward/check-report
+                                                 :check-report/outcome])
+     :proof-of-cash/bank-outcome (get-in result [:proof-of-cash/bank
+                                                 :roll-forward/check-report
+                                                 :check-report/outcome])
+     :proof-of-cash/bridge-outcome (get-in result [:proof-of-cash/bridge-report
+                                                   :check-report/outcome])
+     :proof-of-cash/adjustments (mapv (fn [item]
+                                       {:reconciling-item/type (:reconciling-item/type item)
+                                        :reconciling-item/effect (:reconciling-item/effect item)
+                                        :reconciling-item/value (get-in item [:reconciling-item/claim
+                                                                              :claim-node/claim
+                                                                              :claim/value])})
+                                     (:proof-of-cash/reconciling-items result))
+     :proof-of-cash/evidence-version (get-in result [:proof-of-cash/bridge-report
+                                                     :check-report/evidence-version])}))
+
+(defn fixture-databook
+  "Build the synthetic fixture data book used by the demo runtime."
+  []
+  (let [claims (load-account-claims)
+        findings (load-findings)
+        poc (demo-proof-of-cash)]
+    {:databook/title "Fact Contract Fixture Data Book"
+     :databook/mode :fixture
+     :databook/synthetic true
+     :databook/counts {:claims (count claims)
+                       :findings (count findings)}
+     :databook/claims (mapv claim-summary claims)
+     :databook/findings findings
+     :databook/proof-of-cash poc}))
