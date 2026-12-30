@@ -1,85 +1,45 @@
 (ns fact-contract.ui.core
   "Fulcro application served at /fulcro.
 
-  The fixture demo page at / remains the vanilla fallback while this UI grows
-  incrementally over the existing JSON API."
+  Reads and writes go through Fulcro's Transit EQL remote at /api/eql. Entity
+  components declare query + ident so findings, claims, claim reviews, and
+  finding-review events are normalized in the client database. The classic
+  fixture page at / remains the vanilla fallback."
   (:require
-   [com.fulcrologic.fulcro.algorithms.merge :as merge]
    [com.fulcrologic.fulcro.application :as app]
    [com.fulcrologic.fulcro.components :as comp :refer [defsc]]
+   [com.fulcrologic.fulcro.data-fetch :as df]
    [com.fulcrologic.fulcro.dom :as dom]
+   [com.fulcrologic.fulcro.mutations :refer [defmutation]]
+   [com.fulcrologic.fulcro.networking.http-remote :as fhr]
    [com.fulcrologic.fulcro.react.version18 :refer [with-react18]]))
 
+
+(declare save-finding-review Dashboard load-dashboard!)
+
 (defonce app
-  (-> (app/fulcro-app)
+  (-> (app/fulcro-app
+       {:remotes {:remote (fhr/fulcro-http-remote {:url "/api/eql"})}
+        :client-did-mount (fn [_] (load-dashboard!))
+        :global-error-action
+        (fn [{:keys [state result]}]
+          (swap! state assoc :ui/error
+                 (or (get-in result [:body :error])
+                     (:error-text result)
+                     "Request failed.")))})
       (with-react18)))
 
-(defn- json->clj
-  [data]
-  (js->clj data :keywordize-keys true))
-
-(defn- get-json
-  [path]
-  (-> (js/fetch path)
-      (.then (fn [response]
-               (when-not (.-ok response)
-                 (throw (js/Error. (str "Request failed: " path))))
-               (.json response)))
-      (.then json->clj)))
-
-(declare Root)
-
-(defn merge-root!
-  [data]
-  (merge/merge! app data (comp/get-query Root)))
-
-(defn load-databook!
-  []
-  (merge-root! {:ui/error nil})
-  (-> (js/Promise.all
-       (to-array [(get-json "/api/databook")
-                  (get-json "/api/finding-reviews")
-                  (get-json "/api/store/info")
-                  (get-json "/api/databook/history")]))
-      (.then (fn [[databook review-list store-info history]]
-               (merge-root! {:ui/databook databook
-                             :ui/finding-reviews (:finding-reviews review-list)
-                             :ui/store-info store-info
-                             :ui/store-history (:databook/revisions history)
-                             :ui/loading? false
-                             :ui/error nil})))
-      (.catch (fn [error]
-                (merge-root! {:ui/loading? false
-                              :ui/error (or (.-message error) (str error))})))))
+(defn- kw-str
+  [value]
+  (cond
+    (keyword? value) (subs (str value) 1)
+    (nil? value) ""
+    :else (str value)))
 
 (defn- status-class
   [status]
-  (-> (or status "open")
-      str
+  (-> (kw-str (or status "open"))
       (.toLowerCase)))
-
-(defsc Summary [this {:ui/keys [databook loading? error]}]
-  {:query [:ui/loading? :ui/error :ui/databook]
-   :ident (fn [] [:component/id :summary])}
-  (let [counts (or (:databook/counts databook) {})
-        poc (or (:databook/proof-of-cash databook) {})
-        cards [["Claims" (or (:claims counts) 0)]
-               ["Drill trees" (count (:databook/drill-trees databook))]
-               ["Findings" (or (:findings counts) 0)]
-               ["Claim reviews" (or (:reviews counts) 0)]
-               ["Proof of cash" (or (:proof-of-cash/outcome poc) "—")]]]
-    (cond
-      loading? (dom/p {:className "muted"} "Loading data book…")
-      error (dom/p {:className "muted"} (str "Could not load data book: " error))
-      :else
-      (dom/div {:className "cards"}
-        (mapv (fn [[label value]]
-                (dom/div {:className "card" :key label}
-                  (dom/div {:className "label"} label)
-                  (dom/div {:className "value"} (str value))))
-              cards)))))
-
-(def ui-summary (comp/factory Summary))
 
 (defn- chip
   [text]
@@ -96,6 +56,214 @@
                             (:evidence/record-id ev))))
                    refs))))
 
+(defn- short-hash
+  [hash]
+  (when (string? hash)
+    (if (> (count hash) 16)
+      (str (subs hash 0 16) "…")
+      hash)))
+
+;; ---------------------------------------------------------------------------
+;; Normalized entity components (query + ident => Fulcro client graph tables)
+;; ---------------------------------------------------------------------------
+
+(defsc FindingReview
+  [this {:finding-review/keys [id reviewer management-response
+                              response-evidence-refs conclusion
+                              reviewed-evidence-hashes reviewed-at
+                              status finding-status]}]
+  {:query [:finding-review/id :finding-review/finding-id
+           :finding-review/reviewer :finding-review/management-response
+           :finding-review/response-evidence-refs
+           :finding-review/conclusion
+           :finding-review/reviewed-evidence-hashes
+           :finding-review/reviewed-at
+           :finding-review/status :finding-review/finding-status]
+   :ident :finding-review/id
+   :initial-state {}}
+  (dom/div {:className "review-history-item"}
+    (dom/div {:className "line"}
+      (dom/strong {} (str reviewer))
+      (dom/span {:className (str "status " (status-class status))}
+        (kw-str status)))
+    (dom/div {:className "meta"}
+      (str (kw-str conclusion) " · " reviewed-at " · " id))
+    (when (seq management-response)
+      (dom/div {:className "response"}
+        (dom/strong {} "Management response: ")
+        (str management-response)))
+    (when (seq response-evidence-refs)
+      (dom/div {:className "chips evidence"}
+        (map-indexed
+         (fn [i ref]
+           (dom/span {:className "chip" :key i}
+             (str (:evidence/source-tier ref) " · "
+                  (:evidence/record-type ref) ":"
+                  (:evidence/record-id ref))))
+         response-evidence-refs)))
+    (when (seq reviewed-evidence-hashes)
+      (dom/div {:className "meta"}
+        (str "Bound to " (count reviewed-evidence-hashes)
+             " reviewed evidence hash(es)")))
+    (when finding-status
+      (dom/div {:className "meta"}
+        (str "Implied finding status: " (kw-str finding-status))))))
+
+(def ui-finding-review
+  (comp/factory FindingReview {:keyfn :finding-review/id}))
+
+(defsc Finding
+  [this props]
+  {:query [:finding/id :finding/type :finding/message :finding/question
+           :finding/status :finding/rule :finding/evidence-refs
+           :ui/saving?
+           {:finding/reviews (comp/get-query FindingReview)}]
+   :ident :finding/id
+   :initial-state {:finding/reviews [] :ui/saving? false}}
+  (let [{:finding/keys [id type message question status rule
+                        evidence-refs reviews]} props
+        saving? (:ui/saving? props)]
+    (dom/article {:className "finding"
+                  :data-status (status-class status)}
+      (dom/div {:className "finding-head"}
+        (dom/span {:className "type"} (kw-str type))
+        (dom/span {:className (str "status " (status-class status))}
+          (kw-str (or status "open"))))
+      (dom/h3 {} (str message))
+      (dom/p {:className "question"}
+        (dom/strong {} "Question for management: ")
+        (str question))
+      (dom/div {:className "meta"}
+        (str "Rule: " (kw-str (:rule/id rule)) " / "
+             (kw-str (:rule/version rule))
+             " · ID: " id))
+      (evidence-chips evidence-refs)
+      (dom/form {:className "review-form"
+                 :onSubmit (fn [event]
+                             (.preventDefault event)
+                             (let [form (.-currentTarget event)
+                                   data (js/FormData. form)]
+                               (comp/transact!
+                                this
+                                [(save-finding-review
+                                  {:finding-id id
+                                   :conclusion (.get data "conclusion")
+                                   :reviewer (or (.get data "reviewer")
+                                                 "demo-advisor")
+                                   :management-response
+                                   (or (.get data "management-response") "")})])))}
+        (dom/select {:name "conclusion"
+                     :defaultValue "open-item"
+                     :aria-label "Conclusion"}
+          (dom/option {:value "open-item"} "open-item")
+          (dom/option {:value "exception"} "exception")
+          (dom/option {:value "no-exception"} "no-exception"))
+        (dom/input {:name "reviewer"
+                    :defaultValue "demo-advisor"
+                    :aria-label "Reviewer"})
+        (dom/input {:name "management-response"
+                    :placeholder "Management response (optional for open-item)"
+                    :aria-label "Management response"})
+        (dom/button {:type "submit" :disabled saving?}
+          (if saving? "Saving…" "Save review")))
+      (when (seq reviews)
+        (dom/div {:className "review-history"}
+          (dom/div {:className "meta"}
+            (str "Review history (" (count reviews) ")"))
+          (mapv ui-finding-review reviews))))))
+
+(def ui-finding
+  (comp/factory Finding {:keyfn :finding/id}))
+
+(defsc Claim
+  [this {:claim/keys [id label value assertion owner evidence]}]
+  {:query [:claim/id :claim/label :claim/value :claim/assertion
+           :claim/owner :claim/evidence]
+   :ident :claim/id
+   :initial-state {}}
+  (dom/article {:className "claim"}
+    (dom/h3 {}
+      (str label " ")
+      (dom/span {:className "value"} (str "= " value)))
+    (dom/div {:className "meta"}
+      (str id " · " (kw-str assertion) " · " (kw-str owner)))
+    (evidence-chips evidence)))
+
+(def ui-claim
+  (comp/factory Claim {:keyfn :claim/id}))
+
+(defsc ClaimReview
+  [this {:review/keys [id target-claim-id target-claim-version
+                       reviewer conclusion reviewed-at status]}]
+  {:query [:review/id :review/target-claim-id :review/target-claim-version
+           :review/reviewer :review/conclusion :review/reviewed-at
+           :review/status]
+   :ident :review/id
+   :initial-state {}}
+  (dom/article {:className "review"}
+    (dom/div {:className "line"}
+      (dom/strong {} (str id))
+      (dom/span {:className (str "status " (status-class status))}
+        (kw-str status)))
+    (dom/div {:className "meta"}
+      (str target-claim-id " @ " target-claim-version
+           " · " (kw-str conclusion)))
+    (dom/div {:className "meta"}
+      (str "Reviewer: " reviewer " · " reviewed-at))))
+
+(def ui-claim-review
+  (comp/factory ClaimReview {:keyfn :review/id}))
+
+(defsc Revision
+  [this {:databook/keys [revision-id stored-at content-hash title mode counts]}]
+  {:query [:databook/revision-id :databook/stored-at
+           :databook/content-hash :databook/title
+           :databook/mode :databook/counts]
+   :ident :databook/revision-id
+   :initial-state {}}
+  (dom/div {:className "review-history-item"}
+    (dom/div {:className "line"}
+      (dom/strong {} (str title))
+      (dom/span {:className "status passed"} (kw-str mode)))
+    (dom/div {:className "meta"}
+      (str "Stored " stored-at " · hash " (short-hash content-hash)))
+    (dom/div {:className "meta"}
+      (str "Findings: " (or (:findings counts) 0)
+           " · Claims: " (or (:claims counts) 0)))))
+
+(def ui-revision
+  (comp/factory Revision {:keyfn :databook/revision-id}))
+
+(defsc StoreInfo
+  [this {:store/keys [backend] :databook/keys [id revision-count]}]
+  {:query [:store/backend :databook/id :databook/revision-count]
+   :initial-state {:store/backend nil
+                   :databook/id nil
+                   :databook/revision-count 0}}
+  (dom/div {:className "meta"}
+    (str "Databook: " (or id "—")
+         " · revisions: " (or revision-count 0)
+         " · backend: " (kw-str (or backend "unknown")))))
+
+(def ui-store-info (comp/factory StoreInfo))
+
+(defsc StoreHistory
+  [this {:databook/keys [revision-count revisions]}]
+  {:query [:databook/revision-count
+           {:databook/revisions (comp/get-query Revision)}]
+   :initial-state {:databook/revision-count 0
+                   :databook/revisions []}}
+  (if (seq revisions)
+    (dom/div {} (mapv ui-revision revisions))
+    (dom/p {:className "muted"}
+      "In-memory store: finding reviews and databook revisions reset on restart.")))
+
+(def ui-store-history (comp/factory StoreHistory))
+
+;; ---------------------------------------------------------------------------
+;; Read-only drill tree helpers (nested drill nodes stay a scalar map)
+;; ---------------------------------------------------------------------------
+
 (defn- render-drill-node
   [node depth]
   (let [kind (:drill/basis-kind node)
@@ -109,15 +277,16 @@
       (dom/summary {}
         (dom/span {:className "drill-label"} (str (:drill/label node)))
         (dom/span {:className "drill-value"} (str "= " (:drill/value node)))
-        (dom/span {:className "kind"} (str kind))
+        (dom/span {:className "kind"} (kw-str kind))
         (dom/span {:className (str "status " (status-class status))}
-          (str status)))
+          (kw-str status)))
       (dom/div {:className "drill-body"}
         (dom/div {:className "meta"}
           (str (:drill/claim-id node)
-               " · " (:drill/assertion node)
+               " · " (kw-str (:drill/assertion node))
                (when rule
-                 (str " · rule " (:rule/id rule) " " (:rule/version rule)))))
+                 (str " · rule " (kw-str (:rule/id rule)) " "
+                      (kw-str (:rule/version rule))))))
         (evidence-chips refs)
         (mapv #(render-drill-node % (inc depth)) children)))))
 
@@ -129,58 +298,9 @@
       (dom/div {:className "drill-head"}
         (dom/strong {} (str (:drill/title tree)))
         (dom/span {:className (str "status " (status-class outcome))}
-          (str outcome " · " (:check-report/result-count report) " checks")))
+          (str (kw-str outcome) " · "
+               (:check-report/result-count report) " checks")))
       (render-drill-node (:drill/root tree) 0))))
-
-(defn- header-badges
-  [databook store-info]
-  (let [mode (or (:databook/mode databook) "unknown")
-        backend (or (:store/backend store-info) "unknown")
-        synthetic? (true? (:databook/synthetic databook))]
-    (dom/div {:className "badges"}
-      (dom/span {:className "badge"} (str mode " mode"))
-      (dom/span {:className "badge"} (if synthetic? "synthetic fixtures" "live"))
-      (dom/span {:className "badge"} (str backend " store"))
-      (dom/span {:className "badge"} "read-only"))))
-
-(defn- short-hash
-  [hash]
-  (when (string? hash)
-    (if (> (count hash) 16)
-      (str (subs hash 0 16) "…")
-      hash)))
-
-(defn- render-store-history
-  [store-info store-history]
-  (let [backend (or (:store/backend store-info) "unknown")
-        revisions (or store-history [])]
-    (dom/div {:className "drill-tree"}
-      (dom/div {:className "drill-head"}
-        (dom/strong {} "Evidence store")
-        (dom/span {:className "status"} (str backend)))
-      (dom/div {:className "meta"}
-        (str "Databook: " (or (:databook/id store-info) "—")
-             " · revisions: " (count revisions)))
-      (if (seq revisions)
-        (mapv (fn [revision]
-                (dom/div {:className "review-history-item"
-                          :key (str (:databook/revision-id revision))}
-                  (dom/div {:className "line"}
-                    (dom/strong {} (str (:databook/title revision)))
-                    (dom/span {:className "status passed"}
-                      (str (:databook/mode revision))))
-                  (dom/div {:className "meta"}
-                    (str "Stored " (:databook/stored-at revision)
-                         " · hash " (short-hash
-                                     (:databook/content-hash revision))))
-                  (dom/div {:className "meta"}
-                    (str "Findings: "
-                         (get-in revision [:databook/counts :findings] 0)
-                         " · Claims: "
-                         (get-in revision [:databook/counts :claims] 0)))))
-              revisions)
-        (dom/p {:className "muted"}
-          "In-memory store: finding reviews and databook revisions reset on restart.")))))
 
 (defn- render-proof-of-cash
   [poc]
@@ -197,7 +317,7 @@
           (mapv (fn [[label value]]
                   (dom/div {:className "poc-card" :key label}
                     (dom/div {:className "label"} label)
-                    (dom/div {:className "value"} (str value))))
+                    (dom/div {:className "value"} (kw-str value))))
                 items))
         (dom/div {:className "chips" :style {:marginTop ".8rem"}}
           (if (seq adjustments)
@@ -211,272 +331,204 @@
                   adjustments)
             (chip "no adjustments")))))))
 
-(defn- render-claim
-  [claim]
-  (dom/article {:className "claim" :key (:claim/id claim)}
-    (dom/h3 {}
-      (str (:claim/label claim) " ")
-      (dom/span {:className "value"} (str "= " (:claim/value claim))))
-    (dom/div {:className "meta"}
-      (str (:claim/id claim) " · " (:claim/assertion claim)
-           " · " (:claim/owner claim)))
-    (evidence-chips (:claim/evidence claim))))
+;; ---------------------------------------------------------------------------
+;; Databook / Dashboard / Root
+;; ---------------------------------------------------------------------------
 
-(defn- render-claim-review
-  [review]
-  (let [status (:review/status review)]
-    (dom/article {:className "review" :key (:review/id review)}
-      (dom/div {:className "line"}
-        (dom/strong {} (str (:review/id review)))
-        (dom/span {:className (str "status " (status-class status))}
-          (str status)))
-      (dom/div {:className "meta"}
-        (str (:review/target-claim-id review)
-             " @ " (:review/target-claim-version review)
-             " · " (:review/conclusion review)))
-      (dom/div {:className "meta"}
-        (str "Reviewer: " (:review/reviewer review)
-             " · " (:review/reviewed-at review))))))
+(defsc Databook
+  [this props]
+  {:query [:databook/id :databook/title :databook/mode :databook/synthetic
+           :databook/counts :databook/proof-of-cash :databook/drill-trees
+           {:databook/claims (comp/get-query Claim)}
+           {:databook/reviews (comp/get-query ClaimReview)}
+           {:databook/findings (comp/get-query Finding)}]
+   :initial-state {:databook/id nil
+                   :databook/title nil
+                   :databook/mode nil
+                   :databook/synthetic false
+                   :databook/counts {}
+                   :databook/proof-of-cash {}
+                   :databook/drill-trees []
+                   :databook/claims []
+                   :databook/reviews []
+                   :databook/findings []}}
+  (let [{:databook/keys [title mode synthetic counts drill-trees
+                         findings claims reviews proof-of-cash]} props]
+    (dom/div {}
+      (dom/section {}
+        (dom/div {:className "cards"}
+          (mapv (fn [[label value]]
+                  (dom/div {:className "card" :key label}
+                    (dom/div {:className "label"} label)
+                    (dom/div {:className "value"} (kw-str value))))
+                [["Claims" (or (:claims counts) 0)]
+                 ["Drill trees" (count drill-trees)]
+                 ["Findings" (or (:findings counts) 0)]
+                 ["Claim reviews" (or (:reviews counts) 0)]
+                 ["Proof of cash"
+                  (kw-str (or (:proof-of-cash/outcome proof-of-cash) "—"))]])))
+      (dom/section {}
+        (dom/h2 {}
+          "Drill-down "
+          (dom/span {:className "muted"}
+            "— reported figure → accounts → GL postings → evidence refs"))
+        (if (seq drill-trees)
+          (dom/div {} (mapv render-drill-tree drill-trees))
+          (dom/p {:className "muted"} "No drill trees.")))
+      (dom/section {}
+        (dom/h2 {} "Forensic findings "
+          (dom/span {:className "muted"}
+            "— finding candidate → question → advisor review"))
+        (if (seq findings)
+          (mapv ui-finding findings)
+          (dom/p {:className "muted"} "No findings.")))
+      (dom/section {}
+        (dom/h2 {} "Proof of cash")
+        (render-proof-of-cash (or proof-of-cash {})))
+      (dom/section {}
+        (dom/h2 {} "Claims")
+        (if (seq claims)
+          (dom/div {:className "two-col"} (mapv ui-claim claims))
+          (dom/p {:className "muted"} "No claims.")))
+      (dom/section {}
+        (dom/h2 {} "Claim reviews "
+          (dom/span {:className "muted"} "— current vs stale"))
+        (if (seq reviews)
+          (dom/div {:className "two-col"} (mapv ui-claim-review reviews))
+          (dom/p {:className "muted"} "No claim reviews."))))))
 
-(defn- save-review!
-  [finding-id conclusion reviewer management-response]
-  (merge-root! {:ui/saving finding-id
-                :ui/notice nil
-                :ui/action-error nil})
-  (let [payload (clj->js {"finding-id" finding-id
-                          "reviewer" reviewer
-                          "conclusion" conclusion
-                          "management-response" management-response})]
-    (-> (js/fetch "/api/finding-reviews"
-                  (clj->js {:method "POST"
-                            :headers {"Content-Type" "application/json"}
-                            :body (js/JSON.stringify payload)}))
-        (.then (fn [response]
-                 (-> (.json response)
-                     (.then (fn [body]
-                              {:ok (.-ok response)
-                               :body (json->clj body)})))))
-        (.then (fn [{:keys [ok body]}]
-                 (if ok
-                   (do
-                     (merge-root! {:ui/saving nil
-                                   :ui/notice "Review saved."
-                                   :ui/action-error nil})
-                     (load-databook!))
-                   (merge-root! {:ui/saving nil
-                                 :ui/action-error
-                                 (or (:error body) "Could not save review.")}))))
-        (.catch (fn [error]
-                  (merge-root! {:ui/saving nil
-                                :ui/action-error
-                                (or (.-message error) (str error))}))))))
+(def ui-databook (comp/factory Databook))
 
-(defn- render-review-history
-  [reviews]
-  (when (seq reviews)
-    (dom/div {:className "review-history"}
-      (dom/div {:className "meta"}
-        (str "Review history (" (count reviews) ")"))
-      (mapv (fn [entry]
-              (let [review (:finding-review entry)
-                    status (:finding-review/status entry)
-                    response (:finding-review/management-response review)
-                    response-refs (:finding-review/response-evidence-refs review)
-                    hashes (:finding-review/reviewed-evidence-hashes review)]
-                (dom/div {:className "review-history-item"
-                          :key (:finding-review/id review)}
-                  (dom/div {:className "line"}
-                    (dom/strong {} (str (:finding-review/reviewer review)))
-                    (dom/span {:className (str "status " (status-class status))}
-                      (str status)))
-                  (dom/div {:className "meta"}
-                    (str (:finding-review/conclusion review)
-                         " · " (:finding-review/reviewed-at review)
-                         " · " (:finding-review/id review)))
-                  (when (seq response)
-                    (dom/div {:className "response"}
-                      (dom/strong {} "Management response: ")
-                      (str response)))
-                  (when (seq response-refs)
-                    (dom/div {:className "chips evidence"}
-                      (map-indexed
-                       (fn [i ref]
-                         (dom/span {:className "chip" :key i}
-                           (str (:evidence/source-tier ref) " · "
-                                (:evidence/record-type ref) ":"
-                                (:evidence/record-id ref))))
-                       response-refs)))
-                  (when (seq hashes)
-                    (dom/div {:className "meta"}
-                      (str "Bound to " (count hashes)
-                           " reviewed evidence hash(es)"))))))
-            (reverse
-             (sort-by #(get-in % [:finding-review :finding-review/reviewed-at])
-                      reviews))))))
+(defsc Dashboard
+  [this props]
+  {:query [{:dashboard/databook (comp/get-query Databook)}
+           {:dashboard/store-info (comp/get-query StoreInfo)}
+           {:dashboard/store-history (comp/get-query StoreHistory)}]
+   :initial-state {:dashboard/databook {}
+                   :dashboard/store-info {}
+                   :dashboard/store-history {}}}
+  (let [{:dashboard/keys [databook store-info store-history]} props]
+    (dom/div {}
+      (ui-databook databook)
+      (dom/section {}
+        (dom/h2 {} "Evidence store "
+          (dom/span {:className "muted"}
+            "— store backend and persisted databook revisions"))
+        (dom/div {:className "drill-tree"}
+          (dom/div {:className "drill-head"}
+            (dom/strong {} "Evidence store")
+            (dom/span {:className "status"}
+              (kw-str (or (:store/backend store-info) "unknown"))))
+          (ui-store-info store-info)
+          (ui-store-history store-history))))))
 
-(defn- render-finding
-  [finding saving reviews]
-  (let [finding-id (:finding/id finding)
-        status (:finding/status finding)
-        rule (:finding/rule finding)
-        evidence-refs (:finding/evidence-refs finding)
-        saving? (= saving finding-id)]
-    (dom/article {:className "finding"
-                  :data-status (status-class status)
-                  :key finding-id}
-      (dom/div {:className "finding-head"}
-        (dom/span {:className "type"} (str (:finding/type finding)))
-        (dom/span {:className (str "status " (status-class status))}
-          (str (or status "open"))))
-      (dom/h3 {} (str (:finding/message finding)))
-      (dom/p {:className "question"}
-        (dom/strong {} "Question for management: ")
-        (str (:finding/question finding)))
-      (dom/div {:className "meta"}
-        (str "Rule: " (:rule/id rule) " / " (:rule/version rule)
-             " · ID: " finding-id))
-      (evidence-chips evidence-refs)
-      (dom/form {:className "review-form"
-                 :onSubmit (fn [event]
-                             (.preventDefault event)
-                             (let [form (.-currentTarget event)
-                                   data (js/FormData. form)]
-                               (save-review!
-                                finding-id
-                                (.get data "conclusion")
-                                (or (.get data "reviewer") "demo-advisor")
-                                (or (.get data "management-response") ""))))}
-        (dom/select {:name "conclusion"
-                     :defaultValue "open-item"
-                     :aria-label "Conclusion"}
-          (dom/option {:value "open-item"} "open-item")
-          (dom/option {:value "exception"} "exception")
-          (dom/option {:value "no-exception"} "no-exception"))
-        (dom/input {:name "reviewer"
-                    :defaultValue "demo-advisor"
-                    :aria-label "Reviewer"})
-        (dom/input {:name "management-response"
-                    :placeholder "Management response (optional for open-item)"
-                    :aria-label "Management response"})
-        (dom/button {:type "submit" :disabled saving?}
-          (if saving? "Saving…" "Save review")))
-      (render-review-history reviews))))
+(def ui-dashboard (comp/factory Dashboard))
 
-(defsc Root [this {:ui/keys [databook finding-reviews store-info store-history
-                             loading? error saving notice action-error]}]
-  {:query [:ui/loading? :ui/error :ui/databook :ui/finding-reviews
-           :ui/store-info :ui/store-history
-           :ui/saving :ui/notice :ui/action-error]
-   :initial-state {:ui/loading? true
-                   :ui/error nil
-                   :ui/databook nil
-                   :ui/finding-reviews []
-                   :ui/store-info nil
-                   :ui/store-history []
-                   :ui/saving nil
+(defn load-dashboard!
+  []
+  (df/load! app :dashboard Dashboard
+            {:marker :dashboard-load
+             :post-action (fn [{:keys [app]}]
+                            (swap! (::app/state-atom app)
+                                   assoc :ui/error nil))}))
+
+(defmutation save-finding-review
+  [params]
+  (action [{:keys [state]}]
+    (let [finding-id (:finding-id params)]
+      (swap! state (fn [s]
+                     (-> s
+                         (assoc :ui/notice nil
+                                :ui/action-error nil)
+                         (assoc-in [:finding/id finding-id :ui/saving?] true))))))
+  (remote [env] true)
+  (ok-action [{:keys [state]}]
+    (let [finding-id (:finding-id params)]
+      (swap! state (fn [s]
+                     (-> s
+                         (assoc :ui/notice "Review saved.")
+                         (assoc-in [:finding/id finding-id :ui/saving?] false))))
+      (load-dashboard!)))
+  (error-action [{:keys [state result]}]
+    (let [finding-id (:finding-id params)]
+      (swap! state (fn [s]
+                     (-> s
+                         (assoc :ui/action-error
+                                (or (get-in result [:body :error])
+                                    (:error-text result)
+                                    "Could not save review."))
+                         (assoc-in [:finding/id finding-id :ui/saving?] false)))))))
+
+(defn- header-badges
+  [databook store-info]
+  (let [mode (or (:databook/mode databook) "unknown")
+        backend (or (:store/backend store-info) "unknown")
+        synthetic? (true? (:databook/synthetic databook))]
+    (dom/div {:className "badges"}
+      (dom/span {:className "badge"} (str (kw-str mode) " mode"))
+      (dom/span {:className "badge"} (if synthetic? "synthetic fixtures" "live"))
+      (dom/span {:className "badge"} (str (kw-str backend) " store"))
+      (dom/span {:className "badge"} "read-only"))))
+
+(defsc Root
+  [this props]
+  {:query [:ui/error :ui/notice :ui/action-error
+           [:ui.fulcro.client.data-fetch.load-markers/by-id '_]
+           {:dashboard (comp/get-query Dashboard)}]
+   :initial-state {:ui/error nil
                    :ui/notice nil
-                   :ui/action-error nil}}
-  (let [title (or (:databook/title databook) "Fact Contract Fixture Data Book")
-        mode (or (:databook/mode databook) "unknown")]
+                   :ui/action-error nil
+                   :dashboard {}}}
+  (let [{:ui/keys [error notice action-error]} props
+        dashboard (:dashboard props)
+        markers (get props
+                     :ui.fulcro.client.data-fetch.load-markers/by-id)
+        databook (:dashboard/databook dashboard)
+        store-info (:dashboard/store-info dashboard)
+        title (or (:databook/title databook)
+                  "Fact Contract Fixture Data Book")
+        mode (or (:databook/mode databook) "unknown")
+        loading? (and (not error)
+                      (nil? (:databook/id databook)))]
     (dom/div {:className "app-shell"}
       (dom/header {}
         (dom/div {}
           (dom/h1 {}
             "Fact Contract "
-            (dom/span {:className "muted"} "— Forensic Due Diligence Demo"))
+            (dom/span {:className "muted"}
+              "— Forensic Due Diligence Demo"))
           (dom/div {:className "sub"}
             "Claim-first evidence, accounting roll-forward, and forensic finding candidates for financial due diligence.")
           (dom/div {:className "sub"}
             (dom/span {:className "muted"} title)))
         (header-badges databook store-info))
       (dom/main {}
-        (dom/section {}
-          (ui-summary {:ui/databook databook :ui/loading? loading? :ui/error error}))
-        (dom/section {}
-          (dom/h2 {}
-            "Drill-down "
-            (dom/span {:className "muted"}
-              "— reported figure → accounts → GL postings → evidence refs"))
-          (cond
-            loading? (dom/p {:className "muted"} "Loading drill-down…")
-            error (dom/p {:className "muted"} (str "Could not load data book: " error))
-            :else
-            (let [trees (:databook/drill-trees databook)]
-              (if (seq trees)
-                (dom/div {} (mapv render-drill-tree trees))
-                (dom/p {:className "muted"} "No drill trees.")))))
-        (dom/section {}
-          (dom/h2 {} "Forensic findings "
-            (dom/span {:className "muted"}
-              "— finding candidate → question → advisor review"))
-          (cond
-            loading? (dom/p {:className "muted"} "Loading findings…")
-            error (dom/p {:className "muted"} (str "Could not load data book: " error))
-            :else
-            (dom/div {}
-              (when notice
-                (dom/p {:className "notice"} notice))
-              (when action-error
-                (dom/p {:className "action-error"} action-error))
-              (let [findings (:databook/findings databook)
-                    reviews-by-finding
-                    (group-by #(get-in % [:finding-review
-                                          :finding-review/finding-id])
-                              finding-reviews)]
-                (if (seq findings)
-                  (mapv #(render-finding %
-                                         saving
-                                         (get reviews-by-finding
-                                              (:finding/id %)))
-                        findings)
-                  (dom/p {:className "muted"} "No findings."))))))
-        (dom/section {}
-          (dom/h2 {} "Evidence store "
-            (dom/span {:className "muted"}
-              "— store backend and persisted databook revisions"))
-          (cond
-            loading? (dom/p {:className "muted"} "Loading store info…")
-            error (dom/p {:className "muted"} (str "Could not load store info: " error))
-            :else (render-store-history store-info store-history)))
-        (dom/section {}
-          (dom/h2 {} "Proof of cash")
-          (cond
-            loading? (dom/p {:className "muted"} "Loading proof of cash…")
-            error (dom/p {:className "muted"} (str "Could not load data book: " error))
-            :else (render-proof-of-cash (or (:databook/proof-of-cash databook) {}))))
-        (dom/section {}
-          (dom/h2 {} "Claims")
-          (cond
-            loading? (dom/p {:className "muted"} "Loading claims…")
-            error (dom/p {:className "muted"} (str "Could not load data book: " error))
-            :else
-            (let [claims (:databook/claims databook)]
-              (if (seq claims)
-                (dom/div {:className "two-col"} (mapv render-claim claims))
-                (dom/p {:className "muted"} "No claims.")))))
-        (dom/section {}
-          (dom/h2 {} "Claim reviews " (dom/span {:className "muted"} "— current vs stale"))
-          (cond
-            loading? (dom/p {:className "muted"} "Loading claim reviews…")
-            error (dom/p {:className "muted"} (str "Could not load data book: " error))
-            :else
-            (let [reviews (:databook/reviews databook)]
-              (if (seq reviews)
-                (dom/div {:className "two-col"} (mapv render-claim-review reviews))
-                (dom/p {:className "muted"} "No claim reviews."))))))
+        (when notice
+          (dom/p {:className "notice"} notice))
+        (when action-error
+          (dom/p {:className "action-error"} action-error))
+        (cond
+          error
+          (dom/p {:className "muted"}
+            (str "Could not load data book: " error))
+
+          loading?
+          (dom/p {:className "muted"} "Loading data book…")
+
+          :else
+          (ui-dashboard dashboard)))
       (dom/footer {}
         "Synthetic fixture data. "
         (dom/a {:href "/"} "Open the classic fixture page")
         " · Data: "
-        (dom/code {} mode)
+        (dom/code {} (kw-str mode))
         " · Store: "
-        (dom/code {} (or (:store/backend store-info) "unknown"))))))
+        (dom/code {} (kw-str (or (:store/backend store-info) "unknown")))))))
 
 (defn ^:export init
   "Entry point used by the shadow-cljs browser build."
   []
-  (app/mount! app Root "app")
-  (load-databook!))
+  (app/mount! app Root "app"))
 
 (defn ^:export refresh
   "Called by shadow-cljs after hot code reload during development."
