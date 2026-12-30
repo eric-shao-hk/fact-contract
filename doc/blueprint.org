@@ -159,12 +159,12 @@ Namespace roots:
   explicit reconciling-items bridge from book closing to bank closing.
 - Future accounting operations: account composition, revenue cutoff, other
   reconciliation rules.
-- =fact-contract.forensics.*= — Financial Shenanigans / DD pattern library,
-  finding candidates, and management questions (in progress).
+- =fact-contract.forensics.manual-journal-entry= — first Howard
+  Schilit-inspired pattern: period-end round-amount manual journal entries.
 - =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
   builder for raw records.
-- =fact-contract.adapters.qbo= — pure QBO TrialBalance row to account-balance
-  ClaimNode transformation (no HTTP yet).
+- =fact-contract.adapters.qbo= — pure QBO TrialBalance row and JournalEntry
+  normalization (no HTTP yet).
 - =fact-contract.adapters.plaid= — pure Plaid account row to balance ClaimNode
   transformation (no Link/HTTP yet).
 - Future runtime adapters: QBO client/token store, Plaid client/transactions,
@@ -351,8 +351,10 @@ suspicious patterns, evidence paths, and questions for management.
   are not binary checks and never automatically conclude fraud.
 - Pattern metadata should carry source (financial-shenanigans / dd-policy /
   advisor), version, inputs, and question template.
-- First pattern: period-end manual journal entries (timing + round amounts),
-  built on a pure QBO JournalEntry adapter and synthetic fixtures.
+- First pattern (implemented): period-end round-amount manual journal entries,
+  built on a pure QBO JournalEntry adapter and synthetic fixtures. It emits
+  `:period-end-round-manual-je` finding candidates with question and evidence
+  path; it is a heuristic, never a fraud conclusion.
 - Later patterns: credit memos/reversals, revenue vs AR vs cash divergence,
   one-time adjustments, related-party or unusual cash movement signals.
 
