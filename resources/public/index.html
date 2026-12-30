@@ -135,6 +135,14 @@
     .review .line { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
     .review strong { font-size: .88rem; }
     .muted { color: var(--muted); }
+    .primary-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      flex-wrap: wrap; margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 10px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--text-2);
+    }
+    .primary-banner strong { color: var(--accent); }
+    .primary-banner a { color: var(--accent); font-weight: 700; text-decoration: none; }
+    .primary-banner a:hover { text-decoration: underline; }
     .figure { padding: .9rem 1rem; border-left: 3px solid var(--good); }
     .figure[data-status="refused"] { border-left-color: var(--bad); }
     .figure-head { display: flex; justify-content: space-between; gap: .7rem; align-items: center; flex-wrap: wrap; }
@@ -175,6 +183,10 @@
 </header>
 
 <main>
+  <div class="primary-banner">
+    <span><strong>Primary UI:</strong> this classic page is the fallback. Use the Fulcro app for the main experience.</span>
+    <a href="/fulcro">Open Fulcro UI →</a>
+  </div>
   <section>
     <div class="cards" id="summary"></div>
   </section>
@@ -213,8 +225,8 @@
 <footer>
   Synthetic fixture data. No QBO/Plaid credentials, tokens, or network calls are used by this demo.
   Finding reviews are in-memory and reset when the server restarts.
+  Primary UI: <a href="/fulcro" style="color: var(--accent); font-weight: 600; text-decoration: none;">/fulcro</a>.
   API: <code>/api/databook</code> · <code>GET/POST /api/finding-reviews</code>.
-  · <a href="/fulcro" style="color: var(--accent); font-weight: 600; text-decoration: none;">Open Fulcro UI</a>
 </footer>
 
 <script>

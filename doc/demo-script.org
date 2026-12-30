@@ -10,6 +10,12 @@ Run from the repository root:
 clojure -M:demo
 #+end_src
 
+Build the primary UI first:
+
+#+begin_src bash
+npm install && npm run build:ui
+#+end_src
+
 Default mode is fixture-backed with an in-memory finding-review store, so a
 restart resets reviews. For a durable Datomic Local store:
 
@@ -17,11 +23,11 @@ restart resets reviews. For a durable Datomic Local store:
 clojure -M:demo 8080 datomic
 #+end_src
 
-Open:
+Open the **primary Fulcro UI first**:
 
-- =http://localhost:8080/= — interactive fixture demo page (classic fallback)
-- =http://localhost:8080/fulcro= — Fulcro UI over the =/api/eql= Transit graph remote
-  (after =npm install && npm run build:ui=)
+- *http://localhost:8080/fulcro* — primary Fulcro UI over the =/api/eql=
+  Transit graph remote (requires the UI build above)
+- =http://localhost:8080/= — classic fixture demo page (fallback)
 - =http://localhost:8080/api/databook= — raw JSON data book
 - =http://localhost:8080/api/finding-reviews= — stored finding reviews
 - =http://localhost:8080/api/databook/history= — Datomic databook revisions

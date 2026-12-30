@@ -626,7 +626,9 @@ The first runnable app is a fixture-backed Integrant system:
 clojure -M:demo
 ```
 
-- `GET /` — interactive forensic demo page (summary, findings/questions,
+- `GET /fulcro` — primary Fulcro UI over the Transit EQL remote (build with
+  `npm install && npm run build:ui`)
+- `GET /` — classic fallback page (summary, figures, findings/questions,
   inline advisor review forms, proof-of-cash, claims, current/stale reviews)
 - `GET /api/databook` — JSON data book with account claims, forensic
   findings, and a proof-of-cash summary

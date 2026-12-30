@@ -95,10 +95,14 @@ recompilation during UI work use `npm run watch:ui`.
 ## Run fixture demo
 
 ```bash
-clojure -M:demo             # http://localhost:8080, in-memory store
-clojure -M:demo 9090        # custom port
-clojure -M:demo 8080 datomic # optional durable Datomic Local store
+npm install && npm run build:ui   # build the primary Fulcro UI first
+clojure -M:demo                   # http://localhost:8080, in-memory store
+clojure -M:demo 9090              # custom port
+clojure -M:demo 8080 datomic      # optional durable Datomic Local store
 ```
+
+**Primary entry point: `http://localhost:8080/fulcro`** — the Fulcro UI over
+the Transit EQL graph remote. The classic page at `/` remains as a fallback.
 
 The default demo is fixture-backed and uses an in-memory finding-review store,
 so a restart resets reviews. The optional `datomic` profile persists databook
@@ -108,8 +112,9 @@ revisions and finding reviews with Datomic Local under
 
 Open:
 
+- **`http://localhost:8080/fulcro` — primary Fulcro UI (requires the UI build
+  above)**
 - `http://localhost:8080/` — classic fixture page (fallback)
-- `http://localhost:8080/fulcro` — Fulcro UI (requires the UI build above)
 - `http://localhost:8080/api/databook` — JSON fixture data book, including
   `:databook/figures` (stated and refused; refused figures have no
   `:figure/amount`)

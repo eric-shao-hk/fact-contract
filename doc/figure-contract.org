@@ -79,6 +79,7 @@ constraints".
   and one stated Cash figure derived from the drill-tree leaves.
 - API: =GET /api/databook= and the Transit EQL dashboard query return
   =:databook/figures=. The refused figure has no =:figure/amount= key.
-- UI: both =/= and =/fulcro= render reported figures above the drill-down,
-  with a withheld card naming missing entry ids for refused figures and the
-  exact amount plus evidence-version chips for stated figures.
+- UI: the primary Fulcro UI at =/fulcro= renders reported figures above the
+  drill-down (the classic =/= fallback mirrors it), with a withheld card naming
+  missing entry ids for refused figures and the exact amount plus
+  evidence-version chips for stated figures.
