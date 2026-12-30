@@ -173,6 +173,11 @@ Namespace roots:
   Payment, and CreditMemo normalization (no HTTP yet).
 - =fact-contract.adapters.plaid= — pure Plaid account balance and transaction
   normalization (no Link/HTTP yet).
+- =fact-contract.demo.fixture-databook= — synthetic data book built from the
+  pure adapters, forensic patterns, and proof-of-cash fixtures.
+- =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
+- =fact-contract.system= — Integrant runtime for config, fixture databook,
+  handler, and server lifecycle.
 - Future runtime adapters: QBO client/token store, Plaid client/transactions,
   fixture adapters, and the Integrant system layer.
 
@@ -515,6 +520,23 @@ Requirements:
 - Datomic does not pretend to recover QBO history before capture.
 
 * 9. UI (Fulcro, later)
+
+** 9.0 Fixture-backed demo runtime (implemented)
+
+The first runnable app is a fixture-backed Integrant system:
+
+```bash
+clojure -M:demo
+```
+
+- `GET /` — minimal HTML page
+- `GET /api/databook` — JSON data book with account claims, forensic
+  findings, and a proof-of-cash summary
+- Integrant owns config, fixture databook, HTTP handler, and HTTP server
+  lifecycle
+- synthetic fixtures live in `dev/resources/fixtures/`
+- no QBO/Plaid login, tokens, network, Datomic, or Fulcro yet
+
 
 Build the UI only after the claim/evidence API is stable.
 

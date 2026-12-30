@@ -1,73 +1,44 @@
-# eric-shao/fact-contract
+# fact-contract
 
-FIXME: my new application.
+Vendor-neutral claim, evidence, accounting, and financial-DD forensics core
+for Clojure.
 
-## Installation
+## What is here
 
-Download from https://github.com/eric-shao/fact-contract
+- `fact-contract.core.*` — claims, scopes, evidence refs, drill, checks,
+  review, evidence policy
+- `fact-contract.accounting.*` — cash roll-forward and proof-of-cash bridge
+- `fact-contract.adapters.*` — pure QBO / Plaid data normalizers plus
+  deterministic evidence refs
+- `fact-contract.forensics.*` — Howard Schilit-inspired finding patterns
+- `fact-contract.system` — Integrant fixture-backed demo runtime
 
-## Usage
+The fixture demo is synthetic: it does not connect to QBO/Plaid, use
+credentials, or call the network.
 
-FIXME: explanation
+## Run tests
 
-Run the project directly, via `:exec-fn`:
+```bash
+clojure -T:build test
+```
 
-    $ clojure -X:run-x
-    Hello, Clojure!
+## Run fixture demo
 
-Run the project, overriding the name to be greeted:
+```bash
+clojure -M:demo        # http://localhost:8080
+clojure -M:demo 9090   # custom port
+```
 
-    $ clojure -X:run-x :name '"Someone"'
-    Hello, Someone!
+Open:
 
-Run the project directly, via `:main-opts` (`-m eric-shao.fact-contract`):
+- `http://localhost:8080/` — minimal page
+- `http://localhost:8080/api/databook` — JSON fixture data book
 
-    $ clojure -M:run-m
-    Hello, World!
+## Docs
 
-Run the project, overriding the name to be greeted:
-
-    $ clojure -M:run-m Via-Main
-    Hello, Via-Main!
-
-Run the project's tests (they'll fail until you edit them):
-
-    $ clojure -T:build test
-
-Run the project's CI pipeline and build an uberjar (this will fail until you edit the tests to pass):
-
-    $ clojure -T:build ci
-
-This will produce an updated `pom.xml` file with synchronized dependencies inside the `META-INF`
-directory inside `target/classes` and the uberjar in `target`. You can update the version (and SCM tag)
-information in generated `pom.xml` by updating `build.clj`.
-
-If you don't want the `pom.xml` file in your project, you can remove it. The `ci` task will
-still generate a minimal `pom.xml` as part of the `uber` task, unless you remove `version`
-from `build.clj`.
-
-Run that uberjar:
-
-    $ java -jar target/net.clojars.eric-shao/fact-contract-0.1.0-SNAPSHOT.jar
-
-## Options
-
-FIXME: listing of options this app accepts.
-
-## Examples
-
-...
-
-### Bugs
-
-...
-
-### Any Other Sections
-### That You Think
-### Might be Useful
+- `doc/blueprint.org` — architecture and milestones
+- `doc/claim-model-story.org` — narrative explanation of the model
 
 ## License
 
-Copyright © 2026 Shk
-
-Distributed under the [Eclipse Public License 2.0](https://www.eclipse.org/legal/epl-2.0)
+Distributed under the [Eclipse Public License 2.0](https://www.eclipse.org/legal/epl-2.0).
