@@ -179,6 +179,12 @@ Namespace roots:
   exclusive lock and atomic rotation.
 - =fact-contract.infra.qbo.client= — read-only OAuth refresh and GET client
   (JDK HttpClient, no secret logging).
+- =fact-contract.infra.qbo.fetch= — refresh + TrialBalance GET + raw snapshot
+  fetch.
+- =fact-contract.infra.plaid.token-store= — local Plaid access-token/item-id
+  storage outside the repo.
+- =fact-contract.infra.plaid.client= — Plaid Sandbox public token, exchange,
+  accounts/get, transactions/sync (read-only).
 - =fact-contract.demo.fixture-databook= — synthetic data book built from the
   pure adapters, forensic patterns, and proof-of-cash fixtures.
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
@@ -440,7 +446,12 @@ Requirements:
   (blank money cells normalized to "0.00", summary rows skipped)
 - live smoke (read-only, sandbox): refresh succeeded and TrialBalance for
   2026-11 returned 46 account rows; no token/secret printed
-- Integrant live component and Plaid live client are still pending
+- QBO live fetch helper refreshes, GETs TrialBalance, and parses into snapshot;
+  smoke run returned 46 rows for 2026-11.
+- Plaid Sandbox read-only client creates a sandbox public token, exchanges it,
+  reads accounts and transactions, and stores token metadata locally; smoke
+  returned 14 accounts and 16 added transactions. No secret was printed.
+- Integrant live components and live demo wiring are still pending.
 
 ** 6.2 Plaid adapter
 
