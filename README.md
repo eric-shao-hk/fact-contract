@@ -69,6 +69,8 @@ Open:
 
 - `doc/blueprint.org` — architecture and milestones
 - `doc/claim-model-story.org` — narrative explanation of the model
+- `doc/pattern-catalog.org` — forensic pattern thresholds, boundaries, TP/FP
+  examples, and limitations
 - `doc/demo-script.org` — presenter script for the forensic fixture demo
 
 ## License

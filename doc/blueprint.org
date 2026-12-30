@@ -173,6 +173,8 @@ Namespace roots:
   period end against period-end invoices.
 - =fact-contract.forensics.period-end-invoice-uncollected= — period-end invoices
   with open balances and no linked post-period payment.
+- =doc/pattern-catalog.org= — pattern ids, source/kind, inputs, thresholds,
+  boundaries, TP/FP examples, and known limitations for the four heuristics.
 - =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
   builder for raw records.
 - =fact-contract.adapters.qbo= — pure QBO TrialBalance, JournalEntry, Invoice,

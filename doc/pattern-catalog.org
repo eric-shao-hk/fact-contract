@@ -1,0 +1,427 @@
+#+TITLE: Fact Contract — Forensic Pattern Catalog
+#+DATE: 2026-12-31
+#+TAGS: fact-contract forensics patterns catalog
+
+* Purpose and reading guide
+
+This catalog documents the four forensic patterns currently implemented in
+=fact-contract.forensics.*=. Each pattern is a heuristic that emits a finding
+candidate and a management question; none of them concludes fraud or
+accounting error automatically. A Due Diligence advisor reviews the finding,
+requests support, and records a conclusion.
+
+Every pattern has:
+
+- id, version, source, and kind in its namespace =pattern= map;
+- explicit inputs and evidence references;
+- documented conditions, thresholds, defaults, and boundaries;
+- true-positive and false-positive regression examples in
+  =test/fact_contract/forensics/pattern_matrix_test.clj=;
+- known limitations so a heuristic is not mistaken for a verdict.
+
+The catalog is not a statistical evaluation of precision or recall. The TP/FP
+matrix is a regression contract: every true positive should fire, every false
+positive should be excluded for a stated reason.
+
+* Summary
+
+| Pattern id | Finding type | Inputs | Default thresholds | Evidence refs |
+|------------|--------------|--------|--------------------|---------------|
+| =:forensics/period-end-manual-je= | =:period-end-round-manual-je= | normalized manual journal entries | =window-days 3=, =round-unit 1000M=, =min-amount 0M=, required =period-end= | journal entry |
+| =:forensics/post-period-credit-memo= | =:post-period-credit-memo= | normalized invoices + credit memos | =lookahead-days 30=, =invoice-window-days 7=, =min-amount 0M=, required =period-end= | credit memo + linked period-end invoices |
+| =:forensics/period-end-invoice-uncollected= | =:period-end-invoice-uncollected= | normalized invoices + payments | =invoice-window-days 7=, =collection-window-days 30=, =min-open-balance 0M=, required =period-end= | invoice |
+| =:forensics/revenue-ar-cash-divergence= | =:revenue-ar-cash-divergence= | normalized invoices + payments + AR closing observations | =min-revenue-growth 0.0=, =min-ar-revenue-gap 0.10=, =min-collection-drop 0.05= | union of both periods' invoices, payments, AR observations |
+
+All four patterns share:
+
+- =:pattern/source :financial-shenanigans= (Howard Schilit-inspired heuristic)
+- =:pattern/kind :heuristic=
+- =pattern/version "pattern-v1"=
+- output finding status =:open= and an evidence-bearing management question
+- validation errors for malformed inputs/options (thrown as =ExceptionInfo=)
+
+* Period-end round manual journal entry
+
+** Identity
+
+- Namespace: =fact-contract.forensics.manual-journal-entry=
+- Function: =period-end-findings [entries options]=
+- Pattern id: =:forensics/period-end-manual-je=
+- Finding type: =:period-end-round-manual-je=
+
+** Why it matters
+
+Manual journal entries posted near period end with round amounts are a classic
+earnings-management question: who posted the entry, what support exists, and
+who approved it? The pattern surfaces the question; it does not infer intent.
+
+** Inputs and preconditions
+
+Each normalized manual journal entry must contain:
+
+- =:journal-entry/id=
+- =:journal-entry/txn-date= (ISO local date)
+- =:journal-entry/total-debit= (numeric)
+- =:journal-entry/evidence-ref= (valid evidence ref)
+
+** Conditions
+
+For a required =:period-end= ISO date:
+
+```text
+days_before = period_end - entry.txn_date
+0 <= days_before <= window_days
+total_debit > 0
+total_debit >= min_amount
+total_debit is an integer multiple of round_unit
+```
+
+** Thresholds and defaults
+
+- =:period-end=: required
+- =:window-days=: default 3
+- =:round-unit=: default 1000M
+- =:min-amount=: default 0M
+- Rule params are copied into the finding.
+
+** Boundary behavior
+
+- Entry on period end has =days_before 0= and is included.
+- Entry after period end has negative =days_before= and is excluded.
+- Zero or negative total debit is excluded by the positive-amount guard.
+- Non-round and below-minimum amounts are excluded.
+- =window-days 0= means period-end day only.
+
+** Output
+
+- Finding id: =<entry-id>|:forensics/period-end-manual-je|pattern-v1=
+- Evidence: the journal entry evidence ref
+- Question: "Why was manual journal entry <id> for <amount> posted <days>
+  day(s) before period end <period-end>, and what support and approval
+  exist?"
+
+** TP/FP matrix examples
+
+| Case | Fixture | Expected | Why |
+|------|---------|----------|-----|
+| TP | 5000M on 2026-11-28, period end 2026-11-30 | fires | round amount inside default 3-day window |
+| TP boundary | 1000M on 2026-11-30 | fires | period-end day has days-before 0 |
+| FP | 4321.50M on 2026-11-28 | excluded | not a multiple of round unit 1000 |
+| FP | 5000M on 2026-11-26 | excluded | 4 days before period end is outside window 3 |
+| FP | 5000M on 2026-12-01 | excluded | post-period entry has negative days-before |
+| FP | 500M with =min-amount 1000M= | excluded | below configured minimum |
+| FP | 0M on 2026-11-28 | excluded | round amount must be positive |
+
+** Known limitations
+
+- Does not check approval workflow, preparer identity, account type, or
+  supporting documents.
+- Uses total debit only; line-level composition can be added later.
+- Does not pair reversals/mirror entries or one-time adjustments yet.
+- Thresholds are configurable heuristics, not calibrated materiality limits.
+
+* Post-period credit memo against period-end invoice
+
+** Identity
+
+- Namespace: =fact-contract.forensics.post-period-credit-memo=
+- Function: =post-period-credit-memo-findings [input options]=
+- Pattern id: =:forensics/post-period-credit-memo=
+- Finding type: =:post-period-credit-memo=
+
+** Why it matters
+
+A credit memo issued shortly after period end against a period-end invoice can
+be a return, allowance, billing error, or revenue reversal. The timing asks a
+cut-off and channel-stuffing question without asserting the cause.
+
+** Inputs and preconditions
+
+Input map requires sequential =:invoices= and =:credit-memos=.
+
+Each invoice must contain =:invoice/id=, =:invoice/txn-date=, and a valid
+=:invoice/evidence-ref=. Each credit memo must contain =:credit-memo/id=,
+=:credit-memo/txn-date=, numeric =:credit-memo/total=, sequential
+=:credit-memo/linked-txns=, and a valid =:credit-memo/evidence-ref=.
+Duplicate invoice ids are rejected.
+
+** Conditions
+
+For required =:period-end=:
+
+```text
+days_after = credit_memo.txn_date - period_end
+1 <= days_after <= lookahead_days
+credit_memo.total > 0
+credit_memo.total >= min_amount
+linked invoice exists in invoice index AND
+  invoice is linked by a :linked-txn/type :invoice entry AND
+  0 <= period_end - invoice.txn_date <= invoice_window_days
+```
+
+** Thresholds and defaults
+
+- =:period-end=: required
+- =:lookahead-days=: default 30
+- =:invoice-window-days=: default 7
+- =:min-amount=: default 0M
+
+** Boundary behavior
+
+- Credit memo on period end (=days_after 0=) is excluded; =days_after 1= is
+  allowed.
+- Credit memo beyond lookahead is excluded.
+- Invoice on period end (=days_before 0=) is allowed.
+- Unlinked credit memos and links outside the invoice window are excluded.
+- Zero or negative credit memo totals are excluded by the positive-amount
+  guard.
+- Every linked period-end invoice contributes an evidence ref; duplicate
+  evidence refs are removed.
+
+** Output
+
+- Finding id: =<credit-memo-id>|:forensics/post-period-credit-memo|pattern-v1=
+- Evidence: credit memo ref followed by matching invoice refs
+- Question: "Why was credit memo <id> for <amount> issued <days> day(s) after
+  period end <period-end> against period-end invoice(s) <ids>? Was this a
+  return, allowance, billing error, or revenue reversal?"
+
+** TP/FP matrix examples
+
+| Case | Fixture | Expected | Why |
+|------|---------|----------|-----|
+| TP | credit memo 500M on 2026-12-03 linked to invoice dated 2026-11-27 | fires | positive credit memo 3 days later linked to period-end invoice |
+| TP boundary | credit memo on 2026-12-01 | fires | first allowed post-period day |
+| FP | credit memo linked to invoice dated 2026-11-10 | excluded | invoice is 20 days before period end (window 7) |
+| FP | unlinked credit memo | excluded | no period-end invoice link |
+| FP | credit memo dated 2026-11-30 | excluded | must be after period end |
+| FP | credit memo dated 2027-01-01 | excluded | 32 days after period end exceeds lookahead 30 |
+| FP | 500M with =min-amount 1000M= | excluded | below configured minimum |
+| FP | 0M credit memo | excluded | non-positive credit memo total |
+
+** Known limitations
+
+- Does not inspect return authorization, credit memo reason, supporting
+  documents, or approval.
+- Does not compare credit memo amount against invoice amount or partial
+  returns; any positive amount satisfies the default =min-amount 0M=.
+- A link to an invoice absent from the input index is treated as no matching
+  period-end invoice.
+- Does not model revenue cut-off beyond document dates; multiple matching
+  credit memos can produce separate findings.
+- Post-period sales spikes with returns are a future pattern, not covered
+  here.
+
+* Period-end invoice uncollected
+
+** Identity
+
+- Namespace: =fact-contract.forensics.period-end-invoice-uncollected=
+- Function: =uncollected-findings [input options]=
+- Pattern id: =:forensics/period-end-invoice-uncollected=
+- Finding type: =:period-end-invoice-uncollected=
+
+** Why it matters
+
+A period-end invoice with an open balance and no post-period collection raises
+questions about payment terms, customer acceptance, collectibility, and
+possible pull-forward revenue. It is a question, not a conclusion that revenue
+is invalid.
+
+** Inputs and preconditions
+
+Input map requires sequential =:invoices= and =:payments=.
+
+Each invoice must contain =:invoice/id=, =:invoice/txn-date=, numeric
+=:invoice/balance=, and a valid =:invoice/evidence-ref=. Each payment must
+contain =:payment/id=, =:payment/txn-date=, sequential
+=:payment/linked-txns=, and a valid =:payment/evidence-ref=.
+
+** Conditions
+
+For required =:period-end=:
+
+```text
+invoice days_before = period_end - invoice.txn_date
+0 <= days_before <= invoice_window_days
+invoice.balance > 0
+invoice.balance >= min_open_balance
+no linked payment (type :invoice) dated with:
+  1 <= payment_date - period_end <= collection_window_days
+```
+
+** Thresholds and defaults
+
+- =:period-end=: required
+- =:invoice-window-days=: default 7
+- =:collection-window-days=: default 30
+- =:min-open-balance=: default 0M
+
+** Boundary behavior
+
+- Invoice on period end (=days_before 0=) is included.
+- Invoice dated after period end has negative =days_before= and is excluded.
+- Zero open balance is excluded (already settled).
+- Payment on period end (=days_after 0=) or before period end does not settle
+  the invoice under this rule.
+- Payment 1 day after period end settles it; payment after the collection
+  window does not settle it by this cutoff and still leaves the finding open.
+- Unlinked payments do not settle the invoice.
+
+** Output
+
+- Finding id: =<invoice-id>|:forensics/period-end-invoice-uncollected|pattern-v1=
+- Evidence: invoice ref
+- Question: "Why has period-end invoice <id> for <balance> dated <date> not
+  been collected within <window> day(s) after period end <period-end>? What
+  are the payment terms, customer acceptance, and collectibility?"
+
+** TP/FP matrix examples
+
+| Case | Fixture | Expected | Why |
+|------|---------|----------|-----|
+| TP | invoice 5000M dated 2026-11-27, no payments | fires | open period-end invoice with no post-period collection |
+| TP boundary | invoice dated 2026-11-30 | fires | period-end day has days-before 0 |
+| FP | invoice 1002 with linked payment dated 2026-12-05 | excluded | payment inside 30-day collection window settles it |
+| FP | invoice dated 2026-11-10 | excluded | invoice is outside 7-day window |
+| FP | invoice with zero open balance | excluded | already settled |
+| FP | 500M open balance with =min-open-balance 1000M= | excluded | below configured minimum |
+
+** Known limitations
+
+- Does not check payment terms, contract acceptance, customer credit quality,
+  or subsequent credit memos.
+- Treats a linked payment in the window as settled even if amount/allocation
+  is partial or unapplied; payment application is not reconciled here.
+- A payment after =collection-window-days= still produces/retains the finding;
+  this is a cutoff heuristic, not proof of uncollectibility.
+- Duplicate invoice rows are not deduplicated by this pattern.
+- A late/uncollected balance could be normal for long payment terms; the
+  management question is the intended output.
+
+* Revenue / AR / cash collection divergence
+
+** Identity
+
+- Namespace: =fact-contract.forensics.revenue-ar-cash=
+- Function: =divergence-findings [data options]=
+- Helper: =period-metrics [data]=
+- Pattern id: =:forensics/revenue-ar-cash-divergence=
+- Finding type: =:revenue-ar-cash-divergence=
+
+** Why it matters
+
+Revenue growing while AR grows much faster and cash collection ratio falls is
+a classic earnings-quality question: are sales real, are terms changing, or is
+collection deteriorating? The pattern emits one finding per adjacent pair of
+observed periods.
+
+** Inputs and preconditions
+
+Data map requires:
+
+- =:invoices=: normalized invoices with =:invoice/txn-date=,
+  =:invoice/total=, and valid =:invoice/evidence-ref=;
+- =:payments=: normalized payments with =:payment/txn-date=,
+  =:payment/total=, and valid =:payment/evidence-ref=;
+- =:ar-balances=: vector of ={:ar-balance/period "YYYY-MM",
+  :ar-balance/value number, :ar-balance/evidence-ref EvidenceRef}=.
+
+AR balance periods determine the period set; duplicate AR periods are
+rejected. Revenue and cash are summed by the first seven characters
+(=YYYY-MM=) of transaction dates.
+
+** Metrics and conditions
+
+For each adjacent pair of periods (=previous=, =current=):
+
+```text
+revenue_growth = (curr_revenue - prev_revenue) / prev_revenue
+ar_growth      = (curr_ar - prev_ar) / prev_ar
+collection_ratio = cash_collected / revenue
+```
+
+A finding is emitted when all of the following hold:
+
+```text
+revenue_growth > min_revenue_growth        ; strict
+ar_growth - revenue_growth >= min_ar_revenue_gap
+prev_collection_ratio - curr_collection_ratio >= min_collection_drop
+```
+
+Growth and ratios require positive prior revenue and prior AR; periods where
+they cannot be computed are skipped. No minimum period count is enforced
+beyond having at least one adjacent pair.
+
+** Thresholds and defaults
+
+- =:min-revenue-growth=: default 0.0 (strictly greater than)
+- =:min-ar-revenue-gap=: default 0.10 (at least 10 percentage points faster
+  than revenue)
+- =:min-collection-drop=: default 0.05 (at least 5 percentage points drop)
+- All thresholds must be non-negative.
+
+** Boundary behavior
+
+- Equal growth rates do not satisfy =ar_growth - revenue_growth >= 0.10=.
+- Exactly 10pp AR gap and exactly 5pp collection drop satisfy the =>==
+  conditions.
+- Flat or declining revenue does not trigger because revenue growth must be
+  strictly positive.
+- Improving collection ratio cannot trigger the collection-drop condition.
+- Only adjacent periods in the sorted AR period set are compared; missing
+  periods break adjacency rather than interpolating.
+
+** Output
+
+- Finding id: =<prev-period>-><curr-period>|:forensics/revenue-ar-cash-divergence|pattern-v1=
+- Evidence: distinct union of the two periods' invoice, payment, and AR
+  balance evidence refs
+- Question: "Why is cash collection lagging revenue (<prev> to <curr>): AR
+  grew <pct>% while cash collection ratio fell from <prev>% to <curr>%? What
+  are the payment terms and collectibility?"
+
+** TP/FP matrix examples
+
+| Case | Periods | Expected | Why |
+|------|---------|----------|-----|
+| TP | Sep: rev 1000, cash 950, AR 200; Oct: rev 1300, cash 1000, AR 500 | fires | revenue +30%, AR +150% (gap 120pp), ratio 95% to 76.9% |
+| FP | Sep: rev 1000, cash 950, AR 200; Oct: rev 1200, cash 1150, AR 210 | excluded | AR grows slower than revenue; collection ratio improves |
+| FP | Sep: rev 1000, cash 950, AR 200; Oct: rev 1100, cash 920, AR 210 | excluded | collection falls, but AR growth gap is below 10pp |
+| FP | Sep: rev 1000, cash 950, AR 200; Oct: rev 1200, cash 1120, AR 260 | excluded | AR gap meets 10pp, but collection drop is only ~1.7pp |
+| FP | Sep: rev 1000, cash 950, AR 200; Oct: rev 1000, cash 700, AR 500 | excluded | revenue growth is 0, not strictly positive |
+
+** Known limitations
+
+- Period aggregation mixes invoice dates, payment dates, and AR observations;
+  it is not a cash-application reconciliation or full indirect cash-flow
+  analysis.
+- AR balance observations define which periods exist; absent periods are not
+  imputed.
+- No seasonality, working-capital, customer-concentration, or channel-mix
+  adjustment is applied.
+- Ratios use invoice totals and payment totals without matching individual
+  invoices.
+- Thresholds are defaults, not calibrated materiality or statistical limits.
+
+* Future pattern backlog
+
+The advisory panel (Howard Schilit) prioritized these candidates after the
+four implemented patterns and this trust pack:
+
+1. manual journal entry reversal or mirror pairs;
+2. one-time adjustment or unusual memo pattern;
+3. post-period sales spike with returns or credit memos.
+
+They are not implemented yet; add each with its own TP/FP matrix entries,
+catalog entry, and evidence-bearing question.
+
+* Inspect the code and tests
+
+- =src/fact_contract/forensics/manual_journal_entry.clj=
+- =src/fact_contract/forensics/post_period_credit_memo.clj=
+- =src/fact_contract/forensics/period_end_invoice_uncollected.clj=
+- =src/fact_contract/forensics/revenue_ar_cash.clj=
+- =test/fact_contract/forensics/pattern_matrix_test.clj= — named TP/FP matrix
+- Per-pattern test namespaces in =test/fact_contract/forensics/*_test.clj=
+  cover validation, messages, evidence refs, and option behavior.
