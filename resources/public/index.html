@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fact Contract Fixture Data Book</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111c33;
+      --panel-2: #17243d;
+      --border: #2a3a56;
+      --text: #e6edf7;
+      --muted: #93a4bf;
+      --accent: #5eead4;
+      --accent-2: #93c5fd;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --good: #4ade80;
+      --chip: #1e2d46;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top left, #16233f 0, var(--bg) 42%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      padding: 2rem clamp(1rem, 4vw, 3.5rem) 1rem;
+      display: flex;
+      gap: 1rem;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.4rem); letter-spacing: -0.03em; }
+    .sub { color: var(--muted); margin-top: .25rem; }
+    .badges { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .4rem; }
+    .badge {
+      border: 1px solid var(--border);
+      background: var(--panel);
+      border-radius: 999px;
+      padding: .2rem .7rem;
+      color: var(--accent);
+      font-size: .78rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+    main { padding: 1.5rem clamp(1rem, 4vw, 3.5rem) 4rem; max-width: 1280px; margin: 0 auto; }
+    section { margin-top: 2rem; }
+    h2 { font-size: 1.15rem; letter-spacing: .01em; margin: 0 0 .8rem; color: var(--accent-2); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; }
+    .card, .finding, .claim, .poc-card, .review {
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.16);
+    }
+    .card { padding: 1rem; }
+    .card .label { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+    .card .value { font-size: 1.6rem; font-weight: 700; margin-top: .25rem; }
+    .finding { padding: 1rem 1.1rem; margin-bottom: .9rem; border-left: 4px solid var(--bad); }
+    .finding[data-status="answered"] { border-left-color: var(--warn); }
+    .finding[data-status="dismissed"] { border-left-color: var(--muted); }
+    .finding[data-status="confirmed"] { border-left-color: var(--bad); }
+    .finding-head { display: flex; justify-content: space-between; gap: .7rem; align-items: center; flex-wrap: wrap; }
+    .type { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; color: var(--accent); }
+    .status {
+      border-radius: 999px; padding: .15rem .55rem; font-size: .75rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--chip); text-transform: uppercase;
+    }
+    .status.open { color: var(--bad); }
+    .status.answered { color: var(--warn); }
+    .status.dismissed { color: var(--muted); }
+    .status.confirmed { color: var(--bad); }
+    .status.current { color: var(--good); }
+    .status.stale { color: var(--warn); }
+    .finding h3 { margin: .55rem 0 .25rem; font-size: 1rem; font-weight: 650; }
+    .question { margin: .35rem 0 .5rem; color: #fde68a; }
+    .question strong { color: var(--warn); }
+    .meta { color: var(--muted); font-size: .8rem; margin-bottom: .45rem; }
+    .chips { display: flex; gap: .35rem; flex-wrap: wrap; margin: .4rem 0; }
+    .chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .72rem; padding: .12rem .45rem; border-radius: 7px;
+      background: var(--chip); border: 1px solid var(--border); color: #cbd5e1;
+    }
+    .evidence .chip { color: #a5f3fc; }
+    .review-form {
+      display: grid; grid-template-columns: minmax(120px, 160px) minmax(130px, 170px) minmax(180px, 1fr) auto;
+      gap: .5rem; margin-top: .8rem; padding-top: .7rem; border-top: 1px dashed var(--border);
+    }
+    input, select, button {
+      font: inherit; border-radius: 9px; border: 1px solid var(--border);
+      background: #0b1427; color: var(--text); padding: .45rem .55rem;
+    }
+    input::placeholder { color: #64748b; }
+    button {
+      background: linear-gradient(180deg, #14b8a6, #0d9488);
+      border-color: #2dd4bf; color: #042f2e; font-weight: 750; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .poc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .8rem; }
+    .poc-card { padding: .85rem 1rem; }
+    .poc-card .label { color: var(--muted); font-size: .76rem; text-transform: uppercase; letter-spacing: .05em; }
+    .poc-card .value { font-weight: 700; margin-top: .2rem; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .9rem; }
+    .claim { padding: .85rem 1rem; }
+    .claim h3 { margin: 0 0 .2rem; font-size: .95rem; }
+    .claim .value { color: var(--accent); font-weight: 700; }
+    .review { padding: .75rem 1rem; }
+    .review .line { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
+    .muted { color: var(--muted); }
+    footer { padding: 1.5rem clamp(1rem, 4vw, 3.5rem) 3rem; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--border); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #a5f3fc; }
+    @media (max-width: 760px) {
+      .review-form { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Fact Contract <span class="muted">— Forensic Due Diligence Demo</span></h1>
+    <div class="sub">Claim-first evidence, accounting roll-forward, and Howard Schilit-style forensic findings.</div>
+  </div>
+  <div class="badges" id="badges"></div>
+</header>
+
+<main>
+  <section>
+    <div class="cards" id="summary"></div>
+  </section>
+
+  <section>
+    <h2>Forensic findings <span class="muted">— finding candidate → question → advisor review</span></h2>
+    <div id="findings">Loading…</div>
+  </section>
+
+  <section>
+    <h2>Proof of cash</h2>
+    <div id="poc"></div>
+  </section>
+
+  <section>
+    <h2>Claims</h2>
+    <div class="two-col" id="claims"></div>
+  </section>
+
+  <section>
+    <h2>Claim reviews <span class="muted">— current vs stale</span></h2>
+    <div class="two-col" id="reviews"></div>
+  </section>
+</main>
+
+<footer>
+  Synthetic fixture data. No QBO/Plaid credentials, tokens, or network calls are used by this demo.
+  Finding reviews are in-memory and reset when the server restarts.
+  API: <code>/api/databook</code> · <code>GET/POST /api/finding-reviews</code>.
+</footer>
+
+<script>
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+
+  const chip = (text) => `<span class="chip">${esc(text)}</span>`;
+
+  function statusClass(status) {
+    return String(status || "open").toLowerCase();
+  }
+
+  function renderSummary(data) {
+    const counts = data["databook/counts"] || {};
+    const poc = data["databook/proof-of-cash"] || {};
+    const cards = [
+      ["Claims", counts.claims ?? 0],
+      ["Findings", counts.findings ?? 0],
+      ["Claim reviews", counts.reviews ?? 0],
+      ["Proof of cash", poc["proof-of-cash/outcome"] ?? "—"]
+    ];
+    document.getElementById("summary").innerHTML = cards.map(([label, value]) => `
+      <div class="card">
+        <div class="label">${esc(label)}</div>
+        <div class="value">${esc(value)}</div>
+      </div>`).join("");
+
+    const mode = String(data["databook/mode"] ?? "unknown");
+    const synthetic = data["databook/synthetic"] === true ? "synthetic fixtures" : "live";
+    document.getElementById("badges").innerHTML = [
+      `<span class="badge">${esc(mode)} mode</span>`,
+      `<span class="badge">${esc(synthetic)}</span>`,
+      `<span class="badge">read-only</span>`
+    ].join("");
+  }
+
+  function renderFindings(data) {
+    const findings = data["databook/findings"] || [];
+    if (!findings.length) {
+      document.getElementById("findings").innerHTML = `<p class="muted">No findings.</p>`;
+      return;
+    }
+    document.getElementById("findings").innerHTML = findings.map((f) => {
+      const rule = f["finding/rule"] || {};
+      const evidence = (f["finding/evidence-refs"] || []).map((ev) =>
+        chip(`${ev["evidence/record-type"]}:${ev["evidence/record-id"]}`)
+      ).join("");
+      const status = statusClass(f["finding/status"]);
+      return `
+        <article class="finding" data-status="${esc(status)}">
+          <div class="finding-head">
+            <span class="type">${esc(f["finding/type"])}</span>
+            <span class="status ${esc(status)}">${esc(f["finding/status"] || "open")}</span>
+          </div>
+          <h3>${esc(f["finding/message"])}</h3>
+          <p class="question"><strong>Question for management:</strong> ${esc(f["finding/question"])}</p>
+          <div class="meta">Rule: ${esc(rule["rule/id"])} / ${esc(rule["rule/version"])} · ID: ${esc(f["finding/id"])}</div>
+          <div class="chips evidence">${evidence}</div>
+          <form class="review-form" data-finding-id="${esc(f["finding/id"])}">
+            <select name="conclusion" aria-label="Conclusion">
+              <option value="open-item">open-item</option>
+              <option value="exception">exception</option>
+              <option value="no-exception">no-exception</option>
+            </select>
+            <input name="reviewer" value="demo-advisor" aria-label="Reviewer">
+            <input name="management-response" placeholder="Management response (optional for open-item)" aria-label="Management response">
+            <button type="submit">Save review</button>
+          </form>
+        </article>`;
+    }).join("");
+
+    document.querySelectorAll(".review-form").forEach((form) => {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = form.querySelector("button");
+        button.disabled = true;
+        const data = new FormData(form);
+        const payload = {
+          "finding-id": form.dataset.findingId,
+          "reviewer": data.get("reviewer") || "demo-advisor",
+          "conclusion": data.get("conclusion"),
+          "management-response": data.get("management-response") || ""
+        };
+        try {
+          const response = await fetch("/api/finding-reviews", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            alert(body.error || "Could not save review");
+          } else {
+            await loadDatabook();
+          }
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+  }
+
+  function renderProofOfCash(data) {
+    const poc = data["databook/proof-of-cash"] || {};
+    if (!poc["proof-of-cash/id"]) {
+      document.getElementById("poc").innerHTML = `<p class="muted">${esc(poc["proof-of-cash/reason"] || "Not available")}</p>`;
+      return;
+    }
+    const adjustments = (poc["proof-of-cash/adjustments"] || []).map((item) =>
+      chip(`${item["reconciling-item/type"]} ${item["reconciling-item/effect"]} ${item["reconciling-item/value"]}`)
+    ).join("");
+    document.getElementById("poc").innerHTML = `
+      <div class="poc-grid">
+        <div class="poc-card"><div class="label">Overall</div><div class="value">${esc(poc["proof-of-cash/outcome"])}</div></div>
+        <div class="poc-card"><div class="label">Book side</div><div class="value">${esc(poc["proof-of-cash/book-outcome"])}</div></div>
+        <div class="poc-card"><div class="label">Bank side</div><div class="value">${esc(poc["proof-of-cash/bank-outcome"])}</div></div>
+        <div class="poc-card"><div class="label">Bridge</div><div class="value">${esc(poc["proof-of-cash/bridge-outcome"])}</div></div>
+      </div>
+      <div class="chips" style="margin-top:.8rem">${adjustments || chip("no adjustments")}</div>`;
+  }
+
+  function renderClaims(data) {
+    const claims = data["databook/claims"] || [];
+    document.getElementById("claims").innerHTML = claims.map((c) => {
+      const evidence = (c["claim/evidence"] || []).map((ev) =>
+        chip(`${ev["evidence/source-tier"]} · ${ev["evidence/record-type"]}:${ev["evidence/record-id"]}`)
+      ).join("");
+      return `
+        <article class="claim">
+          <h3>${esc(c["claim/label"])} <span class="value">= ${esc(c["claim/value"])}</span></h3>
+          <div class="meta">${esc(c["claim/id"])} · ${esc(c["claim/assertion"])} · ${esc(c["claim/owner"])}</div>
+          <div class="chips">${evidence}</div>
+        </article>`;
+    }).join("") || `<p class="muted">No claims.</p>`;
+  }
+
+  function renderClaimReviews(data) {
+    const reviews = data["databook/reviews"] || [];
+    document.getElementById("reviews").innerHTML = reviews.map((r) => {
+      const status = statusClass(r["review/status"]);
+      return `
+        <article class="review">
+          <div class="line">
+            <strong>${esc(r["review/id"])}</strong>
+            <span class="status ${esc(status)}">${esc(r["review/status"])}</span>
+          </div>
+          <div class="meta">${esc(r["review/target-claim-id"])} @ ${esc(r["review/target-claim-version"])} · ${esc(r["review/conclusion"])}</div>
+          <div class="meta">Reviewer: ${esc(r["review/reviewer"])} · ${esc(r["review/reviewed-at"])}</div>
+        </article>`;
+    }).join("") || `<p class="muted">No claim reviews.</p>`;
+  }
+
+  async function loadDatabook() {
+    const response = await fetch("/api/databook");
+    const data = await response.json();
+    renderSummary(data);
+    renderFindings(data);
+    renderProofOfCash(data);
+    renderClaims(data);
+    renderClaimReviews(data);
+  }
+
+  loadDatabook().catch((err) => {
+    document.getElementById("findings").innerHTML =
+      `<p class="muted">Could not load data book: ${esc(err.message)}</p>`;
+  });
+</script>
+</body>
+</html>

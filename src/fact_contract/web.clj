@@ -5,6 +5,7 @@
   a response. Integrant starts and stops the actual server."
   (:require
    [cheshire.core :as json]
+   [clojure.java.io :as io]
    [fact-contract.core.finding-review :as finding-review]
    [fact-contract.demo.finding-review-store :as review-store])
   (:import
@@ -29,19 +30,7 @@
                  (json/generate-string data)))
 
 (def ^:private index-html
-  (str "<!doctype html>\n"
-       "<html><head><meta charset=\"utf-8\">"
-       "<title>Fact Contract Fixture Demo</title></head><body>\n"
-       "<h1>Fact Contract Fixture Data Book</h1>\n"
-       "<p>Synthetic fixture data. No QBO/Plaid login or network access.</p>\n"
-       "<p>API: <a href=\"/api/databook\">/api/databook</a></p>\n"
-       "<pre id=\"out\">Loading...</pre>\n"
-       "<script>\n"
-       "fetch('/api/databook').then(r => r.json()).then(d => {\n"
-       "  document.getElementById('out').textContent = JSON.stringify(d, null, 2);\n"
-       "});\n"
-       "</script>\n"
-       "</body></html>\n"))
+  (slurp (io/resource "public/index.html")))
 
 (defn- finding-by-id
   [databook finding-id]
