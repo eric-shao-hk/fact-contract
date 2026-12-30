@@ -165,6 +165,8 @@ Namespace roots:
   cash collection ratio deterioration pattern.
 - =fact-contract.forensics.post-period-credit-memo= — credit memos issued after
   period end against period-end invoices.
+- =fact-contract.forensics.period-end-invoice-uncollected= — period-end invoices
+  with open balances and no linked post-period payment.
 - =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
   builder for raw records.
 - =fact-contract.adapters.qbo= — pure QBO TrialBalance, JournalEntry, Invoice,
@@ -368,10 +370,14 @@ suspicious patterns, evidence paths, and questions for management.
   It links normalized credit memos and invoices and emits
   =:post-period-credit-memo= findings with both evidence refs and a management
   question; lookahead and invoice windows are explicit options.
-- Later patterns: post-period collections corroboration, one-time adjustments,
-  related-party or unusual cash movement signals. Note that the current
-  revenue/AR/cash heuristic is not full GAAP revenue (credit memos/refunds/tax/
-  multi-currency not yet included).
+- Implemented pattern 4: uncollected period-end invoice. It flags period-end
+  invoices with open balances and no linked payment in the post-period
+  collection window, emitting =:period-end-invoice-uncollected= findings with
+  invoice evidence refs and collectibility questions. Payment allocation across
+  multiple invoices is not yet modeled; positive post-period collection
+  observations and one-time adjustments remain later patterns.
+- Note that the current revenue/AR/cash heuristic is not full GAAP revenue
+  (credit memos/refunds/tax/multi-currency not yet included).
 
 * 6. Source adapters
 
