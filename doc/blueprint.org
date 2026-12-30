@@ -163,10 +163,12 @@ Namespace roots:
   manual journal entry pattern.
 - =fact-contract.forensics.revenue-ar-cash= — revenue growth vs AR growth vs
   cash collection ratio deterioration pattern.
+- =fact-contract.forensics.post-period-credit-memo= — credit memos issued after
+  period end against period-end invoices.
 - =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
   builder for raw records.
 - =fact-contract.adapters.qbo= — pure QBO TrialBalance, JournalEntry, Invoice,
-  and Payment normalization (no HTTP yet).
+  Payment, and CreditMemo normalization (no HTTP yet).
 - =fact-contract.adapters.plaid= — pure Plaid account balance and transaction
   normalization (no Link/HTTP yet).
 - Future runtime adapters: QBO client/token store, Plaid client/transactions,
@@ -362,10 +364,14 @@ suspicious patterns, evidence paths, and questions for management.
   by period, flags revenue growth with faster AR growth and a falling cash
   collection ratio, and emits =:revenue-ar-cash-divergence= findings with
   explicit thresholds and evidence refs.
-- Later patterns: credit memos/reversals, one-time adjustments, related-party
-  or unusual cash movement signals. Note that the current revenue/AR/cash
-  heuristic is not full GAAP revenue (credit memos/refunds/tax/multi-currency
-  not yet included).
+- Implemented pattern 3: post-period credit memo against period-end invoice.
+  It links normalized credit memos and invoices and emits
+  =:post-period-credit-memo= findings with both evidence refs and a management
+  question; lookahead and invoice windows are explicit options.
+- Later patterns: post-period collections corroboration, one-time adjustments,
+  related-party or unusual cash movement signals. Note that the current
+  revenue/AR/cash heuristic is not full GAAP revenue (credit memos/refunds/tax/
+  multi-currency not yet included).
 
 * 6. Source adapters
 
