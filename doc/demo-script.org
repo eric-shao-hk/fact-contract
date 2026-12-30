@@ -40,10 +40,33 @@ Show the top of the page:
 
 - mode = fixture
 - synthetic = true
+- 2 reported figures: 1 stated, 1 refused
 - 2 account claims
 - 5 findings across 4 patterns
 - 2 claim reviews (current + stale)
 - proof-of-cash overall = passed
+
+* 2.4 Show reported figures (the refusal rule)
+
+Start with the Reported figures section:
+
+1. =Cash — stated= shows the exact amount =2000.00=, =5= contributing
+   entries, and evidence-version chips.
+2. =Revenue — cut-off support= shows status =refused=, label *Amount
+   withheld*, reason =no-provenance=, =1 of 3 entries have no provenance=,
+   and a chip naming =demo-invoice-1003=.
+3. Point out that there is no amount anywhere on the refused card.
+
+Say:
+
+“If every contributing entry has provenance, the figure is stated with its
+evidence version. If any entry lacks provenance, the figure is refused: no
+number is shown and the response names the missing entry. No source, no
+number.”
+
+Open =GET /api/databook= or the EQL dashboard query and point out
+=:databook/figures=: the refused map has no =:figure/amount= key at all, so
+a client cannot accidentally display one.
 
 * 2.5 Show drill-down
 
@@ -160,7 +183,7 @@ silently remain valid.
 Show the layers:
 
 #+begin_src text
-Claim / Scope / Basis / EvidenceRef / Rule / Finding
+Figure (stated | refused) ← Claim / Scope / Basis / EvidenceRef / Rule / Finding
         ↓
 Drill / Check / Review / EvidencePolicy
         ↓
@@ -191,3 +214,6 @@ deterministic. Live mode can be a follow-up; no login is needed today.
 - Live proof-of-cash inputs are not built yet.
 - Forensic patterns are heuristics; thresholds are configurable defaults.
 - System produces finding candidates; advisor makes DD conclusions.
+- Refusal semantics cover missing entry provenance and empty contribution
+  sets; live proof-of-cash and full Datomic evidence timelines remain later
+  milestones.

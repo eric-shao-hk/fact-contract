@@ -3,10 +3,67 @@
 Vendor-neutral claim, evidence, accounting, and financial-DD forensics core
 for Clojure.
 
+## The 90-second story
+
+Financial due diligence runs on reported figures, but most tools show a number
+and leave you to guess whether it is supported. Fact Contract treats every
+reported figure as a claim that must be composed from contributing entries.
+Each entry carries an evidence reference. If every contributing entry has
+provenance, the figure is **stated** with its exact sum and evidence version.
+If any entry lacks provenance, the figure is **refused**: no amount is shown,
+and the response names the missing entry ids. An empty contribution set is
+also refused, never reported as zero.
+
+That single rule is the difference between a dashboard and an evidence
+contract. The fixture demo shows both sides on one page:
+
+- **Cash — stated**: 2,000.00 from 5 evidenced GL postings. Expand the
+  drill-down to see the four-hop chain `reported figure → accounts → GL
+  postings → evidence refs`.
+- **Revenue — refused**: 3 contributing entries, 1 without provenance
+  (`demo-invoice-1003`). The UI withholds the amount and displays the missing
+  entry id; the API returns no `:figure/amount` key at all.
+- **Proof of cash**: book and bank roll-forwards plus a reconciling bridge
+  (`passed`), with named adjustments instead of silent balancing.
+- **Forensic findings**: four Howard Schilit-inspired patterns emit finding
+  candidates and questions for management, not automatic conclusions.
+- **Advisor reviews**: conclusions are bound to reviewed evidence hashes and
+  turn stale when evidence changes.
+
+## Refusal-aware figure contract
+
+`fact-contract.core.figure` exposes a tagged map with two disjoint branches:
+
+```clojure
+;; Stated: every contributing entry has provenance
+{:figure/id "demo-cash-stated"
+ :figure/label "Cash"
+ :figure/scope {...}
+ :figure/status :stated
+ :figure/amount 2000.00M
+ :figure/entries 5
+ :figure/evidence-version #{"hash-a" "hash-b"}}
+
+;; Refused: no amount key, missing entries named
+{:figure/id "demo-revenue-refused"
+ :figure/label "Revenue — cut-off support"
+ :figure/scope {...}
+ :figure/status :refused
+ :figure/reason :no-provenance
+ :figure/of 3
+ :figure/missing-entry-ids ["demo-invoice-1003"]
+ :figure/message "Figure cannot be stated: 1 of 3 entries have no provenance (demo-invoice-1003)."}
+```
+
+Only `figure/stated-figure` and `figure/refused-figure` construct these
+branches, and closed spec checks reject invalid states such as a refused
+figure carrying an amount. The `refused` branch is not an error object; it is
+a first-class answer that says what is missing.
+
 ## What is here
 
-- `fact-contract.core.*` — claims, scopes, evidence refs, drill, checks,
-  review, evidence policy
+- `fact-contract.core.*` — claims, scopes, evidence refs, figures (stated /
+  refused), drill, checks, review, evidence policy
 - `fact-contract.accounting.*` — cash roll-forward and proof-of-cash bridge
 - `fact-contract.adapters.*` — pure QBO / Plaid data normalizers plus
   deterministic evidence refs
@@ -53,7 +110,9 @@ Open:
 
 - `http://localhost:8080/` — classic fixture page (fallback)
 - `http://localhost:8080/fulcro` — Fulcro UI (requires the UI build above)
-- `http://localhost:8080/api/databook` — JSON fixture data book
+- `http://localhost:8080/api/databook` — JSON fixture data book, including
+  `:databook/figures` (stated and refused; refused figures have no
+  `:figure/amount`)
 - `GET http://localhost:8080/api/finding-reviews` — list finding reviews
 - `POST http://localhost:8080/api/finding-reviews` — record a finding review
   with `finding-id`, `reviewer`, `conclusion`, optional `management-response`
@@ -69,9 +128,11 @@ Open:
 
 - `doc/blueprint.org` — architecture and milestones
 - `doc/claim-model-story.org` — narrative explanation of the model
+- `doc/figure-contract.org` — refusal-aware figure shape, constructors, and
+  invariants
 - `doc/pattern-catalog.org` — forensic pattern thresholds, boundaries, TP/FP
   examples, and limitations
-- `doc/demo-script.org` — presenter script for the forensic fixture demo
+- `doc/demo-script.org` — presenter script for the 90-second fixture demo
 
 ## License
 

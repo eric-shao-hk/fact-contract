@@ -1,0 +1,84 @@
+#+TITLE: Refusal-Aware Figure Contract
+#+DATE: 2026-12-31
+#+TAGS: fact-contract figure refusal provenance
+
+* Purpose
+
+A reported figure is either proven by all of its contributing entries or it is
+refused. The contract forbids a third outcome: a partial sum that silently
+drops entries lacking provenance.
+
+The implementation lives in =fact-contract.core.figure=.
+
+* Shape
+
+The external representation is a plain tagged map with namespaced keys. The
+two branches are disjoint closed key sets (specs =::stated-figure= and
+=::refused-figure=; =::figure= is the =s/or= of both).
+
+** Stated
+
+#+begin_src clojure
+{:figure/id "demo-cash-stated"
+ :figure/label "Cash"
+ :figure/scope scope
+ :figure/status :stated
+ :figure/amount 2000.00M
+ :figure/entries 5
+ :figure/evidence-version #{"hash-a" "hash-b"}}
+#+end_src
+
+- =:figure/amount= is the exact BigDecimal sum of every contributing entry.
+- =:figure/entries= is the count of contributing entries.
+- =:figure/evidence-version= is the set of evidence content hashes of all
+  contributing entries.
+
+** Refused
+
+#+begin_src clojure
+{:figure/id "demo-revenue-refused"
+ :figure/label "Revenue — cut-off support"
+ :figure/scope scope
+ :figure/status :refused
+ :figure/reason :no-provenance
+ :figure/of 3
+ :figure/missing-entry-ids ["demo-invoice-1003"]
+ :figure/message "Figure cannot be stated: 1 of 3 entries have no provenance (demo-invoice-1003)."}
+#+end_src
+
+- There is no =:figure/amount= key.
+- =:figure/reason= is =:no-provenance= or =:no-entries=.
+- =:figure/missing-entry-ids= names entries whose =:entry/evidence-ref= is
+  absent, in input order.
+- An empty contribution list is refused with =:no-entries=, never stated as
+  zero.
+
+* Constructors and gates
+
+- =figure/figure= evaluates an input map ={:figure/id :figure/label
+  :figure/scope :figure/contributions}=. Contributions must have unique
+  =:entry/id= values, numeric =:entry/amount=, and either no
+  =:entry/evidence-ref= or a valid =:claim/evidence-ref=.
+- =figure/stated-figure= and =figure/refused-figure= are the only
+  constructors. Both validate against their branch spec before returning.
+- Invalid states are rejected loudly with =ex-info=: refused branch carrying
+  an amount, stated branch carrying refused-only fields, duplicate entry ids,
+  malformed evidence refs, or extra keys.
+
+* Why tagged map plus closed branches
+
+Clojure code and Fulcro/EQL/Transit prefer plain maps with namespaced keys
+over class hierarchies. The map still resembles a single "figure" value, but
+closed branch specs and constructor-only creation make illegal states
+unrepresentable at the boundaries. This is "B's map shape with A's disjoint
+constraints".
+
+* Where it is exposed
+
+- Fixture data book: =:databook/figures= contains one refused Revenue figure
+  and one stated Cash figure derived from the drill-tree leaves.
+- API: =GET /api/databook= and the Transit EQL dashboard query return
+  =:databook/figures=. The refused figure has no =:figure/amount= key.
+- UI: both =/= and =/fulcro= render reported figures above the drill-down,
+  with a withheld card naming missing entry ids for refused figures and the
+  exact amount plus evidence-version chips for stated figures.
