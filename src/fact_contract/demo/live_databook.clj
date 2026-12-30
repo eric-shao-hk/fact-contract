@@ -107,7 +107,8 @@
                         {:invoices invoice-rows
                          :payments payment-rows}
                         {:period-end period-end})))]
-    {:databook/title "Fact Contract Sandbox-Live Data Book"
+    {:databook/id "sandbox-live-databook"
+     :databook/title "Fact Contract Sandbox-Live Data Book"
      :databook/mode :sandbox-live
      :databook/synthetic true
      :databook/period-end period-end

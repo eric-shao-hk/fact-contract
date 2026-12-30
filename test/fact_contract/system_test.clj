@@ -2,6 +2,7 @@
   (:require
    [cheshire.core :as json]
    [clojure.test :refer [deftest is testing]]
+   [fact-contract.store.finding-review :as review-store]
    [fact-contract.system :as system]))
 
 (deftest fixture-demo-system-starts-and-serves-databook
@@ -32,3 +33,25 @@
                      (slurp (str "http://localhost:" port "/")))))
       (finally
         (system/stop! system)))))
+
+(deftest datomic-backed-system-persists-fixture-databook
+  (let [system (system/start!
+                {:port 0
+                 :store-backend :datomic
+                 :datomic {:server-type :datomic-local
+                           :system "fact-contract-system-test"
+                           :storage-dir :mem
+                           :db-name (str "system-" (System/nanoTime))}})
+        store (:fact-contract/finding-review-store system)]
+    (try
+      (testing "startup stores the fixture databook revision in Datomic"
+        (is (= :datomic (review-store/backend store)))
+        (let [history (review-store/databook-history store "fixture-databook")]
+          (is (= 1 (count history)))
+          (is (= "Fact Contract Fixture Data Book"
+                 (get-in (first history) [:databook :databook/title])))
+          (is (= 5 (get-in (first history)
+                           [:databook :databook/counts :findings])))))
+      (finally
+        (system/stop! system)))))
+

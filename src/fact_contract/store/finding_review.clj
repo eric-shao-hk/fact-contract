@@ -8,7 +8,10 @@
   (get-review [store finding-id])
   (review-map [store])
   (all-reviews [store])
-  (backend [store]))
+  (backend [store])
+  (datomic-conn [store])
+  (databook-history [store databook-id])
+  (close! [store]))
 
 (defrecord MemoryStore [state]
   FindingReviewStore
@@ -34,7 +37,13 @@
          (sort-by :finding-review/id)
          vec))
 
-  (backend [_] :memory))
+  (backend [_] :memory)
+
+  (datomic-conn [_] nil)
+
+  (databook-history [_ _] [])
+
+  (close! [_] nil))
 
 (defrecord DatomicStore [datomic conn]
   FindingReviewStore
@@ -61,7 +70,15 @@
     (sort-by (juxt :finding-review/reviewed-at :finding-review/id)
              (datomic-store/finding-reviews conn)))
 
-  (backend [_] :datomic))
+  (backend [_] :datomic)
+
+  (datomic-conn [_] conn)
+
+  (databook-history [_ databook-id]
+    (datomic-store/databook-history conn databook-id))
+
+  (close! [_]
+    (datomic-store/close! datomic)))
 
 (defn memory-store
   []

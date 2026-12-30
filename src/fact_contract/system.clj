@@ -6,6 +6,7 @@
   namespaces remain pure functions and data."
   (:require
    [fact-contract.demo.fixture-databook :as fixture-databook]
+   [fact-contract.store.datomic :as datomic-store]
    [fact-contract.store.finding-review :as review-store]
    [fact-contract.web :as web]
    [integrant.core :as ig]))
@@ -19,10 +20,19 @@
   (fixture-databook/fixture-databook))
 
 (defmethod ig/init-key :fact-contract/finding-review-store
-  [_ {:keys [config]}]
+  [_ {:keys [config databook]}]
   (case (:store-backend config)
-    :datomic (review-store/open-datomic-store (:datomic config))
+    :datomic
+    (let [store (review-store/open-datomic-store (:datomic config))]
+      (datomic-store/put-databook! (review-store/datomic-conn store)
+                                   (:databook/id databook)
+                                   databook)
+      store)
     (review-store/memory-store)))
+
+(defmethod ig/halt-key! :fact-contract/finding-review-store
+  [_ store]
+  (review-store/close! store))
 
 (defmethod ig/init-key :fact-contract/web/handler
   [_ {:keys [databook store]}]
@@ -46,7 +56,8 @@
                            :datomic datomic}
     :fact-contract/databook {}
     :fact-contract/finding-review-store
-    {:config (ig/ref :fact-contract/config)}
+    {:config (ig/ref :fact-contract/config)
+     :databook (ig/ref :fact-contract/databook)}
     :fact-contract/web/handler {:databook (ig/ref :fact-contract/databook)
                                 :store (ig/ref :fact-contract/finding-review-store)}
     :fact-contract/web/server {:handler (ig/ref :fact-contract/web/handler)

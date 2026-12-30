@@ -417,7 +417,8 @@
         reviews (demo-reviews claims)
         drill-trees (demo-drill-trees)
         review-statuses (frequencies (map :review/status reviews))]
-    {:databook/title "Fact Contract Fixture Data Book"
+    {:databook/id "fixture-databook"
+     :databook/title "Fact Contract Fixture Data Book"
      :databook/mode :fixture
      :databook/synthetic true
      :databook/counts {:claims (count claims)
