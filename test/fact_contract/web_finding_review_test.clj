@@ -34,11 +34,13 @@
       (let [databook (:body (http-request port "GET" "/api/databook" nil))
             finding (first (:databook/findings databook))
             finding-id (:finding/id finding)
+            evidence-ref (first (:finding/evidence-refs finding))
             created (http-request
                      port "POST" "/api/finding-reviews"
                      {:finding-id finding-id
                       :reviewer "demo-advisor"
                       :management-response "We will review support."
+                      :response-evidence-refs [evidence-ref]
                       :conclusion "open-item"
                       :reviewed-at "2026-12-30T00:00:00Z"
                       :review-id "review-1"})]
@@ -54,14 +56,25 @@
         (is (= "We will review support."
                (get-in created [:body :finding-review
                                 :finding-review/management-response])))
+        (let [second (http-request
+                      port "POST" "/api/finding-reviews"
+                      {:finding-id finding-id
+                       :reviewer "demo-advisor"
+                       :management-response "Confirmed issue."
+                       :conclusion "exception"
+                       :reviewed-at "2026-12-30T01:00:00Z"
+                       :review-id "review-2"})]
+          (is (= 201 (:status second)))
+          (is (= "confirmed"
+                 (get-in second [:body :finding-review/finding-status]))))
         (let [listed (:body (http-request port "GET" "/api/finding-reviews" nil))
               updated-db (:body (http-request port "GET" "/api/databook" nil))]
-          (is (= 1 (count (:finding-reviews listed))))
-          (is (= "review-1"
-                 (get-in listed [:finding-reviews 0 :finding-review
-                                 :finding-review/id])))
-          (is (= 1 (count (:databook/finding-reviews updated-db))))
-          (is (= "answered"
+          (is (= 2 (count (:finding-reviews listed))))
+          (is (= ["review-1" "review-2"]
+                 (mapv #(get-in % [:finding-review :finding-review/id])
+                       (:finding-reviews listed))))
+          (is (= 2 (count (:databook/finding-reviews updated-db))))
+          (is (= "confirmed"
                  (:finding/status
                   (first (filter #(= finding-id (:finding/id %))
                                  (:databook/findings updated-db)))))))

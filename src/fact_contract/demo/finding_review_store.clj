@@ -11,21 +11,32 @@
   (atom {}))
 
 (defn put-review!
-  "Store the latest review for a finding id."
+  "Append a review to the finding's in-memory review history."
   [store review]
-  (swap! store assoc (:finding-review/finding-id review) review)
+  (swap! store update (:finding-review/finding-id review)
+         (fnil conj []) review)
   review)
 
-(defn get-review
+(defn reviews-for
   [store finding-id]
-  (get @store finding-id))
+  (get @store finding-id []))
+
+(defn get-review
+  "Return the latest review for a finding id, if any."
+  [store finding-id]
+  (last (reviews-for store finding-id)))
 
 (defn review-map
+  "Return a map of finding-id -> latest review."
   [store]
-  @store)
+  (into {} (map (fn [[finding-id reviews]]
+                  [finding-id (last reviews)]))
+        @store))
 
 (defn all-reviews
+  "Return all review history across findings."
   [store]
   (->> (vals @store)
+       (mapcat identity)
        (sort-by :finding-review/id)
        vec))

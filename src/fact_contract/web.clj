@@ -77,6 +77,15 @@
     (when-not (clojure.string/blank? body)
       (json/parse-string body true))))
 
+(defn- normalize-response-evidence-refs
+  [refs]
+  (mapv (fn [ref]
+          (-> ref
+              (update :evidence/source keyword)
+              (update :evidence/source-tier keyword)
+              (update :evidence/record-type keyword)))
+        (or refs [])))
+
 (defn- create-finding-review!
   [databook store ^HttpExchange exchange]
   (try
@@ -92,6 +101,9 @@
                        :finding-id finding-id
                        :reviewer (:reviewer body)
                        :management-response (:management-response body)
+                       :response-evidence-refs
+                       (normalize-response-evidence-refs
+                        (:response-evidence-refs body))
                        :conclusion (conclusion-keyword (:conclusion body))
                        :reviewed-evidence-hashes (finding-review/evidence-hashes finding)
                        :reviewed-at reviewed-at})]
