@@ -185,6 +185,8 @@ Namespace roots:
   storage outside the repo.
 - =fact-contract.infra.plaid.client= — Plaid Sandbox public token, exchange,
   accounts/get, transactions/sync (read-only).
+- =fact-contract.infra.plaid.fetch= — stored-token accounts and transactions
+  snapshot fetch helpers.
 - =fact-contract.demo.fixture-databook= — synthetic data book built from the
   pure adapters, forensic patterns, and proof-of-cash fixtures.
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
@@ -472,6 +474,16 @@ Requirements:
   accounts.
 - Use custom Sandbox data to construct deterministic DD stories: matching
   transactions plus a small number of deliberate differences.
+
+Plaid live read-only slice (implemented, Sandbox smoke-verified):
+
+- local access-token/item-id store outside the repo
+- sandbox public token creation, exchange, accounts/get, transactions/sync
+- fetch helpers return raw snapshot shapes with captured-at and item metadata
+- smoke run: 14 accounts returned; transactions/sync page returned added
+  transactions with a cursor; no token/secret printed
+- account/transaction normalized rows still flow through the pure Plaid
+  adapters; live Integrant/demo wiring is pending
 
 ** 6.3 Fixture adapter
 
