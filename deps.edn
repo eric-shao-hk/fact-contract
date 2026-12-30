@@ -3,7 +3,8 @@
         hato/hato {:mvn/version "1.0.0"}
         cheshire/cheshire {:mvn/version "6.2.1"}
         integrant/integrant {:mvn/version "1.0.1"}
-        com.datomic/local {:mvn/version "1.0.301"}}
+        com.datomic/local {:mvn/version "1.0.301"}
+        com.cognitect/transit-clj {:mvn/version "1.0.333"}}
  :aliases
  {:run-m {:main-opts ["-m" "fact-contract.core"]}
   :run-x {:ns-default fact-contract

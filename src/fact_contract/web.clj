@@ -6,10 +6,14 @@
   (:require
    [cheshire.core :as json]
    [clojure.java.io :as io]
+   [cognitect.transit :as transit]
    [fact-contract.core.finding-review :as finding-review]
+   [fact-contract.databook-view :as view]
+   [fact-contract.eql :as eql]
    [fact-contract.store.finding-review :as review-store])
   (:import
    (com.sun.net.httpserver HttpExchange HttpHandler HttpServer)
+   (java.io ByteArrayInputStream ByteArrayOutputStream)
    (java.net InetSocketAddress)
    (java.nio.charset StandardCharsets)
    (java.time Instant)
@@ -35,65 +39,12 @@
 (def ^:private fulcro-html
   (slurp (io/resource "public/fulcro.html")))
 
-(defn- finding-by-id
-  [databook finding-id]
-  (first (filter #(= finding-id (:finding/id %))
-                 (:databook/findings databook))))
-
 (defn- conclusion-keyword
   [value]
   (cond
     (keyword? value) value
     (string? value) (keyword value)
     :else value))
-
-(defn- review-entry
-  [databook review]
-  (let [finding (finding-by-id databook (:finding-review/finding-id review))
-        status (if finding
-                 (finding-review/review-status review finding)
-                 :target-mismatch)]
-    (cond-> {:finding-review review
-             :finding-review/status status}
-      finding (assoc :finding-review/finding-status
-                     (finding-review/effective-status finding review)))))
-
-(defn- all-review-entries
-  [databook store]
-  (mapv #(review-entry databook %) (review-store/all-reviews store)))
-
-(defn- apply-finding-reviews
-  [databook store]
-  (let [reviews (review-store/review-map store)]
-    (assoc databook
-           :databook/findings
-           (mapv (fn [finding]
-                   (if-let [review (get reviews (:finding/id finding))]
-                     (assoc finding :finding/status
-                            (finding-review/effective-status finding review))
-                     finding))
-                 (:databook/findings databook)))))
-
-(defn- revision-summary
-  [revision]
-  (let [databook (:databook revision)]
-    {:databook/revision-id (:revision-id revision)
-     :databook/stored-at (:stored-at revision)
-     :databook/content-hash (:content-hash revision)
-     :databook/id (:databook/id databook)
-     :databook/title (:databook/title databook)
-     :databook/mode (:databook/mode databook)
-     :databook/synthetic (:databook/synthetic databook)
-     :databook/counts (:databook/counts databook)}))
-
-(defn- databook-history-response
-  [databook store]
-  (let [id (:databook/id databook)
-        revisions (mapv revision-summary (review-store/databook-history store id))]
-    {:store/backend (name (review-store/backend store))
-     :databook/id id
-     :databook/revision-count (count revisions)
-     :databook/revisions revisions}))
 
 (defn- send-ui-bundle
   [^HttpExchange exchange]
@@ -118,12 +69,40 @@
               (update :evidence/record-type keyword)))
         (or refs [])))
 
+(defn- transit-read
+  [body]
+  (with-open [in (ByteArrayInputStream. (.getBytes body StandardCharsets/UTF_8))]
+    (transit/read (transit/reader in :json))))
+
+(defn- transit-write
+  [data]
+  (let [out (ByteArrayOutputStream.)]
+    (transit/write (transit/writer out :json) data)
+    (.toString out "UTF-8")))
+
+(defn- send-transit
+  [exchange status data]
+  (send-response exchange status
+                 "application/transit+json; charset=utf-8"
+                 (transit-write data)))
+
+(defn- handle-eql
+  [databook store ^HttpExchange exchange]
+  (try
+    (let [query (transit-read (slurp (.getRequestBody exchange)))
+          {:keys [status body]} (eql/execute {:databook databook
+                                              :store store}
+                                             query)]
+      (send-transit exchange status body))
+    (catch Throwable t
+      (send-transit exchange 500 {:error (.getMessage t)}))))
+
 (defn- create-finding-review!
   [databook store ^HttpExchange exchange]
   (try
     (let [body (or (read-json-body exchange) {})
           finding-id (:finding-id body)
-          finding (finding-by-id databook finding-id)]
+          finding (view/finding-by-id databook finding-id)]
       (if-not finding
         (send-json exchange 404 {:error "finding not found"})
         (let [reviewed-at (or (:reviewed-at body) (str (Instant/now)))
@@ -140,7 +119,7 @@
                        :reviewed-evidence-hashes (finding-review/evidence-hashes finding)
                        :reviewed-at reviewed-at})]
           (review-store/put-review! store review)
-          (send-json exchange 201 (review-entry databook review)))))
+          (send-json exchange 201 (view/review-entry databook review)))))
     (catch Exception _
       (send-json exchange 400 {:error "invalid finding review"}))))
 
@@ -158,6 +137,10 @@
                 (= "POST" method))
            (create-finding-review! databook store exchange)
 
+           (and (= "/api/eql" path)
+                (= "POST" method))
+           (handle-eql databook store exchange)
+
            (not= "GET" method)
            (send-json exchange 405 {:error "method not allowed"})
 
@@ -172,24 +155,22 @@
 
            (= "/api/databook" path)
            (send-json exchange 200
-                      (assoc (apply-finding-reviews databook store)
+                      (assoc (view/apply-finding-reviews databook store)
                              :databook/finding-reviews
-                             (all-review-entries databook store)))
+                             (view/all-review-entries databook store)))
 
            (= "/api/finding-reviews" path)
            (send-json exchange 200
-                      {:finding-reviews (all-review-entries databook store)})
+                      {:finding-reviews
+                       (view/all-review-entries databook store)})
 
            (= "/api/databook/history" path)
-           (send-json exchange 200 (databook-history-response databook store))
+           (send-json exchange 200
+                      (view/databook-history-response databook store))
 
            (= "/api/store/info" path)
            (send-json exchange 200
-                      {:store/backend (name (review-store/backend store))
-                       :databook/id (:databook/id databook)
-                       :databook/revision-count
-                       (count (review-store/databook-history
-                               store (:databook/id databook)))})
+                      (view/store-info-response databook store))
 
            :else
            (send-json exchange 404 {:error "not found"})))
