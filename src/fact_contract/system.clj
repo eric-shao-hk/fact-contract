@@ -5,6 +5,7 @@
   handler, and HTTP server. Domain, accounting, adapter, and forensic
   namespaces remain pure functions and data."
   (:require
+   [fact-contract.demo.finding-review-store :as finding-review-store]
    [fact-contract.demo.fixture-databook :as fixture-databook]
    [fact-contract.web :as web]
    [integrant.core :as ig]))
@@ -17,9 +18,13 @@
   [_ _]
   (fixture-databook/fixture-databook))
 
+(defmethod ig/init-key :fact-contract/finding-review-store
+  [_ _]
+  (finding-review-store/create-store))
+
 (defmethod ig/init-key :fact-contract/web/handler
-  [_ {:keys [databook]}]
-  (web/make-handler databook))
+  [_ {:keys [databook store]}]
+  (web/make-handler databook store))
 
 (defmethod ig/init-key :fact-contract/web/server
   [_ {:keys [handler config]}]
@@ -35,7 +40,9 @@
   ([{:keys [port] :or {port 8080}}]
    {:fact-contract/config {:port port}
     :fact-contract/databook {}
-    :fact-contract/web/handler {:databook (ig/ref :fact-contract/databook)}
+    :fact-contract/finding-review-store {}
+    :fact-contract/web/handler {:databook (ig/ref :fact-contract/databook)
+                                :store (ig/ref :fact-contract/finding-review-store)}
     :fact-contract/web/server {:handler (ig/ref :fact-contract/web/handler)
                                :config (ig/ref :fact-contract/config)}}))
 
