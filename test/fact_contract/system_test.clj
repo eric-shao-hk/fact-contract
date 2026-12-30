@@ -31,6 +31,9 @@
       (testing "HTML page is served"
         (is (re-find #"Fact Contract Fixture Data Book"
                      (slurp (str "http://localhost:" port "/")))))
+      (testing "Fulcro shell page is served"
+        (is (re-find #"Fulcro UI"
+                     (slurp (str "http://localhost:" port "/fulcro")))))
       (finally
         (system/stop! system)))))
 

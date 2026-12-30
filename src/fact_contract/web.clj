@@ -32,6 +32,9 @@
 (def ^:private index-html
   (slurp (io/resource "public/index.html")))
 
+(def ^:private fulcro-html
+  (slurp (io/resource "public/fulcro.html")))
+
 (defn- finding-by-id
   [databook finding-id]
   (first (filter #(= finding-id (:finding/id %))
@@ -91,6 +94,14 @@
      :databook/id id
      :databook/revision-count (count revisions)
      :databook/revisions revisions}))
+
+(defn- send-ui-bundle
+  [^HttpExchange exchange]
+  (if-let [bundle (io/resource "public/js/fulcro/main.js")]
+    (send-response exchange 200 "application/javascript; charset=utf-8"
+                   (slurp bundle))
+    (send-response exchange 404 "text/plain; charset=utf-8"
+                   "Fulcro UI bundle is not built. Run: npm install && npm run build:ui")))
 
 (defn- read-json-body
   [^HttpExchange exchange]
@@ -152,6 +163,12 @@
 
            (= "/" path)
            (send-response exchange 200 "text/html; charset=utf-8" index-html)
+
+           (or (= "/fulcro" path) (= "/fulcro/" path))
+           (send-response exchange 200 "text/html; charset=utf-8" fulcro-html)
+
+           (= "/js/fulcro/main.js" path)
+           (send-ui-bundle exchange)
 
            (= "/api/databook" path)
            (send-json exchange 200
