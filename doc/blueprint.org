@@ -171,8 +171,14 @@ Namespace roots:
   builder for raw records.
 - =fact-contract.adapters.qbo= — pure QBO TrialBalance, JournalEntry, Invoice,
   Payment, and CreditMemo normalization (no HTTP yet).
+- =fact-contract.adapters.qbo.report= — pure QBO TrialBalance report parser
+  into raw snapshot rows.
 - =fact-contract.adapters.plaid= — pure Plaid account balance and transaction
   normalization (no Link/HTTP yet).
+- =fact-contract.infra.qbo.token-store= — local refresh-token storage with
+  exclusive lock and atomic rotation.
+- =fact-contract.infra.qbo.client= — read-only OAuth refresh and GET client
+  (JDK HttpClient, no secret logging).
 - =fact-contract.demo.fixture-databook= — synthetic data book built from the
   pure adapters, forensic patterns, and proof-of-cash fixtures.
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
@@ -422,6 +428,19 @@ Requirements:
   section summaries are not always account rows.
 - Never encode a permanent account-to-FSLI rule in the core. Management
   mapping and system inference are separate claims.
+
+
+** 6.1.1 Live QBO read-only slice (implemented, smoke-verified)
+
+- token store: EDN refresh token, owner-only permissions, shared lock file,
+  atomic persistence on rotation
+- client: OAuth refresh_token grant plus read-only GET with bearer token;
+  errors contain status/path only, never secrets
+- TrialBalance report parser converts QBO `Rows.Row` into raw account rows
+  (blank money cells normalized to "0.00", summary rows skipped)
+- live smoke (read-only, sandbox): refresh succeeded and TrialBalance for
+  2026-11 returned 46 account rows; no token/secret printed
+- Integrant live component and Plaid live client are still pending
 
 ** 6.2 Plaid adapter
 
