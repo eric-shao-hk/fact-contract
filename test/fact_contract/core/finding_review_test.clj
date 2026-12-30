@@ -37,6 +37,33 @@
         other (assoc finding :finding/id "another-finding")]
     (is (= :target-mismatch (finding-review/review-status review other)))))
 
+(deftest effective-status-maps-current-review-conclusions
+  (let [open-finding finding]
+    (doseq [[conclusion response expected]
+            [[:no-exception "" :dismissed]
+             [:exception "Management confirmed the return." :confirmed]
+             [:open-item "" :open]
+             [:open-item "We are checking support." :answered]]]
+      (let [review (finding-review/finding-review
+                    {:id (str "review-" (name conclusion) "-" (hash response))
+                     :finding-id (:finding/id open-finding)
+                     :reviewer "advisor"
+                     :management-response response
+                     :conclusion conclusion
+                     :reviewed-evidence-hashes (finding-review/evidence-hashes open-finding)
+                     :reviewed-at "2026-12-30T00:00:00Z"})]
+        (is (= expected
+               (finding-review/effective-status open-finding review)))))))
+
+(deftest effective-status-ignores-missing-stale-or-mismatched-review
+  (let [review (make-review finding)
+        stale (assoc-in finding [:finding/evidence-refs 0 :evidence/content-hash]
+                        "changed")
+        other (assoc finding :finding/id "other")]
+    (is (= :open (finding-review/effective-status finding nil)))
+    (is (= :open (finding-review/effective-status stale review)))
+    (is (= :open (finding-review/effective-status other review)))))
+
 (deftest finding-review-validates-shape-and-optional-response
   (let [review (make-review finding)]
     (is (thrown? clojure.lang.ExceptionInfo

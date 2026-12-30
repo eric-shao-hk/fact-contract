@@ -88,3 +88,26 @@
       :stale
 
       :else :current)))
+
+(defn effective-status
+  "Return the finding status implied by a current review.
+
+  :no-exception -> :dismissed
+  :exception    -> :confirmed
+  :open-item    -> :answered when a management response is present, else :open
+
+  A nil review, stale review, or target mismatch leaves the finding's original
+  status unchanged."
+  [finding review]
+  (ensure-valid! ::claim/finding finding "finding")
+  (if-not review
+    (:finding/status finding)
+    (if (not= :current (review-status review finding))
+      (:finding/status finding)
+      (case (:finding-review/conclusion review)
+        :no-exception :dismissed
+        :exception :confirmed
+        :open-item (if (seq (:finding-review/management-response review))
+                     :answered
+                     :open)))))
+
