@@ -102,3 +102,64 @@
                (fetch/fetch-trial-balance-snapshot {})))
   (is (thrown? clojure.lang.ExceptionInfo
                (fetch/fetch-trial-balance-snapshot {:config-path "x"}))))
+
+(deftest fetch-entity-snapshot-queries-and-shapes-rows
+  (let [seen-uri (atom nil)
+        {:keys [server base-url]}
+        (start-fake-server
+         (fn [^HttpExchange exchange]
+           (let [path (.getPath (.getRequestURI exchange))]
+             (cond
+               (= "/token" path)
+               (send-json exchange 200
+                          {:access_token "access-q"
+                           :refresh_token "refresh-q2"
+                           :expires_in 3600
+                           :token_type "bearer"})
+
+               (= "/v3/company/realm-1/query" path)
+               (do
+                 (reset! seen-uri (str (.getRequestURI exchange)))
+                 (send-json exchange 200
+                            {:QueryResponse
+                             {:JournalEntry [{:Id "9001"
+                                             :TxnDate "2026-11-28"
+                                             :Line []}]
+                              :maxResults 1
+                              :startPosition 1}}))
+
+               :else (send-json exchange 404 {:error "not found"})))))
+        dir (temp-dir)
+        config-path (str dir "/qbo.edn")
+        token-path (str dir "/qbo-token.edn")]
+    (try
+      (spit config-path
+            (pr-str {:client-id "dummy-id"
+                     :client-secret "dummy-secret"
+                     :realm-id "realm-1"
+                     :token-url (str base-url "/token")
+                     :base-url base-url}))
+      (token-store/write-refresh-token! token-path "refresh-q1")
+      (let [snapshot (fetch/fetch-entity-snapshot
+                      {:config-path config-path
+                       :token-path token-path
+                       :entity "JournalEntry"
+                       :max-results 100
+                       :captured-at "2026-12-30T00:00:00Z"
+                       :snapshot-id "snap-je"})]
+        (is (= "snap-je" (:snapshot-id snapshot)))
+        (is (= "2026-12-30T00:00:00Z" (:captured-at snapshot)))
+        (is (= "realm-1" (:realm-id snapshot)))
+        (is (re-find #"query=select\+\*\+from\+JournalEntry\+MAXRESULTS\+100"
+                     @seen-uri))
+        (is (= [{:Id "9001" :TxnDate "2026-11-28" :Line []}]
+               (:journal-entries snapshot)))
+        (is (= "refresh-q2" (token-store/read-refresh-token token-path))))
+      (testing "unsupported entity is rejected"
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (fetch/fetch-entity-snapshot
+                      {:config-path config-path
+                       :token-path token-path
+                       :entity "UnknownEntity"}))))
+      (finally
+        (stop-server server)))))
