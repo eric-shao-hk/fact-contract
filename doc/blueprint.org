@@ -118,8 +118,13 @@ story end to end, then deepen it.
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
-| Accounting Operations (later)                                |
-|  account composition · cash reconciliation · cutoff checks   |
+| Accounting Operations                                        |
+|  account composition · cash roll-forward · proof-of-cash     |
++----------------------------+---------------------------------+
+                             |
++----------------------------v---------------------------------+
+| DD Forensics / Pattern Layer (in progress)                   |
+|  pattern source · finding candidates · management questions  |
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
@@ -154,6 +159,8 @@ Namespace roots:
   explicit reconciling-items bridge from book closing to bank closing.
 - Future accounting operations: account composition, revenue cutoff, other
   reconciliation rules.
+- =fact-contract.forensics.*= — Financial Shenanigans / DD pattern library,
+  finding candidates, and management questions (in progress).
 - =fact-contract.adapters.evidence= — deterministic content hash and EvidenceRef
   builder for raw records.
 - =fact-contract.adapters.qbo= — pure QBO TrialBalance row to account-balance
@@ -331,6 +338,23 @@ proof-of-cash
   (=:add= / =:subtract=), and evidence paths.
 - Each side and the bridge produce CheckReports; unexplained differences
   produce finding candidates rather than silent adjustments.
+
+
+** 5.9 DD forensics / Financial Shenanigans layer (in progress)
+
+Accounting correctness is the entry ticket; DD's value layer is surfacing
+suspicious patterns, evidence paths, and questions for management.
+
+- Mechanical rules (tie-out, roll-forward, proof-of-cash) produce
+  CheckResult / CheckReport.
+- Forensic patterns produce finding candidates and question templates; they
+  are not binary checks and never automatically conclude fraud.
+- Pattern metadata should carry source (financial-shenanigans / dd-policy /
+  advisor), version, inputs, and question template.
+- First pattern: period-end manual journal entries (timing + round amounts),
+  built on a pure QBO JournalEntry adapter and synthetic fixtures.
+- Later patterns: credit memos/reversals, revenue vs AR vs cash divergence,
+  one-time adjustments, related-party or unusual cash movement signals.
 
 * 6. Source adapters
 
