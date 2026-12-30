@@ -1,0 +1,17 @@
+{:snapshot-id "qbo-payment-snapshot-2026-11-30"
+ :captured-at "2026-12-30T00:00:00Z"
+ :fixture/synthetic true
+ :realm-id "sandbox-realm"
+ :payments
+ [{:Id "501"
+   :TxnDate "2026-11-10"
+   :CustomerRef {:value "1" :name "Acme"}
+   :TotalAmt "400.00"
+   :UnappliedAmt "0.00"
+   :LinkedTxn [{:TxnId "1001" :TxnType "Invoice"}]}
+  {:Id "502"
+   :TxnDate "2026-11-25"
+   :CustomerRef {:value "2" :name "Beta"}
+   :TotalAmt "1500.00"
+   :UnappliedAmt "0.00"
+   :LinkedTxn [{:TxnId "1002" :TxnType "Invoice"}]}]}

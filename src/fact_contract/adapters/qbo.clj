@@ -230,3 +230,53 @@
      :invoice/balance balance
      :invoice/evidence-ref ref}))
 
+(defn- normalize-linked-txns
+  [row]
+  (let [linked (:LinkedTxn row)]
+    (when (and (some? linked) (not (sequential? linked)))
+      (invalid! "QBO Payment LinkedTxn must be sequential" {:row row}))
+    (mapv (fn [linked-txn]
+            (let [txn-id (some-> (:TxnId linked-txn) str)
+                  txn-type (some-> (:TxnType linked-txn) str)]
+              (when-not (and (string? txn-id) (not-empty txn-id))
+                (invalid! "QBO Payment LinkedTxn missing TxnId"
+                          {:linked-txn linked-txn :row row}))
+              (when-not (and (string? txn-type) (not-empty txn-type))
+                (invalid! "QBO Payment LinkedTxn missing TxnType"
+                          {:linked-txn linked-txn :row row}))
+              {:linked-txn/id txn-id
+               :linked-txn/type (keyword (str/lower-case txn-type))}))
+          (or linked []))))
+
+(defn normalize-payment
+  "Normalize one raw QBO Payment row into a plain payment record with an
+  evidence reference. Amounts are parsed to BigDecimal; linked transactions
+  keep their id and normalized type; malformed rows fail loudly."
+  [{:keys [snapshot row]}]
+  (when-not (map? row)
+    (invalid! "QBO Payment row must be a map" {:row row}))
+  (let [payment-id (ensure-qbo-id! row)
+        txn-date (ensure-txn-date! row)
+        {:keys [customer-id customer-name]} (normalize-customer-ref row)
+        total (parse-entity-amount (:TotalAmt row) "TotalAmt" row)
+        unapplied (if (contains? row :UnappliedAmt)
+                    (parse-entity-amount (:UnappliedAmt row) "UnappliedAmt" row)
+                    0M)
+        linked-txns (normalize-linked-txns row)
+        ref (evidence/evidence-ref
+             {:snapshot snapshot
+              :source :ledger
+              :source-tier :internal
+              :record-type :qbo-payment
+              :record-id payment-id
+              :record row
+              :locator {:payment-id payment-id}})]
+    {:payment/id payment-id
+     :payment/txn-date txn-date
+     :payment/customer-id customer-id
+     :payment/customer-name customer-name
+     :payment/total total
+     :payment/unapplied unapplied
+     :payment/linked-txns linked-txns
+     :payment/evidence-ref ref}))
+
