@@ -175,3 +175,58 @@
            :journal-entry/balanced? (== total-debit total-credit)
            :journal-entry/evidence-ref ref})))))
 
+(defn- normalize-customer-ref
+  [row]
+  (let [ref (:CustomerRef row)
+        customer-id (some-> (:value ref) str)]
+    (when-not (and (string? customer-id) (not-empty customer-id))
+      (invalid! "Missing QBO CustomerRef value" {:row row}))
+    {:customer-id customer-id
+     :customer-name (or (not-empty (str (:name ref ""))) customer-id)}))
+
+(defn- ensure-qbo-id!
+  [row]
+  (let [id (some-> (:Id row) str)]
+    (when-not (and (string? id) (not-empty id))
+      (invalid! "Missing QBO entity Id" {:row row}))
+    id))
+
+(defn- ensure-txn-date!
+  [row]
+  (let [txn-date (:TxnDate row)]
+    (when-not (and (string? txn-date) (not-empty txn-date))
+      (invalid! "Missing QBO TxnDate" {:row row}))
+    txn-date))
+
+(defn normalize-invoice
+  "Normalize one raw QBO Invoice row into a plain invoice record with an
+  evidence reference. Amounts are parsed to BigDecimal; malformed rows fail
+  loudly."
+  [{:keys [snapshot row]}]
+  (when-not (map? row)
+    (invalid! "QBO Invoice row must be a map" {:row row}))
+  (let [invoice-id (ensure-qbo-id! row)
+        txn-date (ensure-txn-date! row)
+        {:keys [customer-id customer-name]} (normalize-customer-ref row)
+        doc-number (or (:DocNumber row) "")
+        total (parse-entity-amount (:TotalAmt row) "TotalAmt" row)
+        balance (parse-entity-amount (:Balance row) "Balance" row)
+        ref (evidence/evidence-ref
+             {:snapshot snapshot
+              :source :ledger
+              :source-tier :internal
+              :record-type :qbo-invoice
+              :record-id invoice-id
+              :record row
+              :locator (cond-> {:invoice-id invoice-id}
+                         (not-empty (str doc-number))
+                         (assoc :doc-number (str doc-number)))})]
+    {:invoice/id invoice-id
+     :invoice/doc-number (str doc-number)
+     :invoice/txn-date txn-date
+     :invoice/customer-id customer-id
+     :invoice/customer-name customer-name
+     :invoice/total total
+     :invoice/balance balance
+     :invoice/evidence-ref ref}))
+
