@@ -7,7 +7,7 @@
    [cheshire.core :as json]
    [clojure.java.io :as io]
    [fact-contract.core.finding-review :as finding-review]
-   [fact-contract.demo.finding-review-store :as review-store])
+   [fact-contract.store.finding-review :as review-store])
   (:import
    (com.sun.net.httpserver HttpExchange HttpHandler HttpServer)
    (java.net InetSocketAddress)
@@ -115,7 +115,7 @@
 (defn make-handler
   "Return a request handler over a fixed data book map and finding-review store."
   ([databook]
-   (make-handler databook (review-store/create-store)))
+   (make-handler databook (review-store/memory-store)))
   ([databook store]
    (fn [^HttpExchange exchange]
      (try

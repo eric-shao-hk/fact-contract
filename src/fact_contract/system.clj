@@ -5,8 +5,8 @@
   handler, and HTTP server. Domain, accounting, adapter, and forensic
   namespaces remain pure functions and data."
   (:require
-   [fact-contract.demo.finding-review-store :as finding-review-store]
    [fact-contract.demo.fixture-databook :as fixture-databook]
+   [fact-contract.store.finding-review :as review-store]
    [fact-contract.web :as web]
    [integrant.core :as ig]))
 
@@ -19,8 +19,10 @@
   (fixture-databook/fixture-databook))
 
 (defmethod ig/init-key :fact-contract/finding-review-store
-  [_ _]
-  (finding-review-store/create-store))
+  [_ {:keys [config]}]
+  (case (:store-backend config)
+    :datomic (review-store/open-datomic-store (:datomic config))
+    (review-store/memory-store)))
 
 (defmethod ig/init-key :fact-contract/web/handler
   [_ {:keys [databook store]}]
@@ -37,10 +39,14 @@
 (defn system-config
   "Build the Integrant config map for the fixture demo."
   ([] (system-config {}))
-  ([{:keys [port] :or {port 8080}}]
-   {:fact-contract/config {:port port}
+  ([{:keys [port store-backend datomic]
+     :or {port 8080 store-backend :memory}}]
+   {:fact-contract/config {:port port
+                           :store-backend store-backend
+                           :datomic datomic}
     :fact-contract/databook {}
-    :fact-contract/finding-review-store {}
+    :fact-contract/finding-review-store
+    {:config (ig/ref :fact-contract/config)}
     :fact-contract/web/handler {:databook (ig/ref :fact-contract/databook)
                                 :store (ig/ref :fact-contract/finding-review-store)}
     :fact-contract/web/server {:handler (ig/ref :fact-contract/web/handler)

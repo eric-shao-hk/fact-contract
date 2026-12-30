@@ -92,3 +92,34 @@
                                 :conclusion "invalid"}))))))
       (finally
         (system/stop! system)))))
+
+(deftest datomic-backed-finding-review-system-works
+  (let [system (system/start!
+                {:port 0
+                 :store-backend :datomic
+                 :datomic {:server-type :datomic-local
+                           :system "fact-contract-web-test"
+                           :storage-dir :mem
+                           :db-name (str "web-" (System/nanoTime))}})
+        port (get-in system [:fact-contract/web/server :port])]
+    (try
+      (let [databook (:body (http-request port "GET" "/api/databook" nil))
+            finding (first (:databook/findings databook))
+            created (http-request port "POST" "/api/finding-reviews"
+                                  {:finding-id (:finding/id finding)
+                                   :reviewer "datomic-advisor"
+                                   :management-response "Stored in Datomic."
+                                   :conclusion "no-exception"
+                                   :reviewed-at "2026-12-30T02:00:00Z"
+                                   :review-id "datomic-review-1"})
+            listed (:body (http-request port "GET" "/api/finding-reviews" nil))]
+        (is (= 201 (:status created)))
+        (is (= "current" (get-in created [:body :finding-review/status])))
+        (is (= "dismissed"
+               (get-in created [:body :finding-review/finding-status])))
+        (is (= 1 (count (:finding-reviews listed))))
+        (is (= "datomic-review-1"
+               (get-in listed [:finding-reviews 0 :finding-review
+                               :finding-review/id]))))
+      (finally
+        (system/stop! system)))))
