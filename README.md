@@ -11,6 +11,8 @@ for Clojure.
 - `fact-contract.adapters.*` — pure QBO / Plaid data normalizers plus
   deterministic evidence refs
 - `fact-contract.forensics.*` — Howard Schilit-inspired finding patterns
+- `fact-contract.store.*` — memory and Datomic Local finding-review / databook stores
+- `fact-contract.ui.core` — Fulcro UI served at `/fulcro`
 - `fact-contract.system` — Integrant fixture-backed demo runtime
 
 The fixture demo is synthetic: it does not connect to QBO/Plaid, use
@@ -21,6 +23,16 @@ credentials, or call the network.
 ```bash
 clojure -T:build test
 ```
+
+## Build the Fulcro UI
+
+```bash
+npm install
+npm run build:ui    # release build into resources/public/js/fulcro/
+```
+
+Generated UI bundles and `node_modules/` are ignored by git. For live
+recompilation during UI work use `npm run watch:ui`.
 
 ## Run fixture demo
 
@@ -38,7 +50,8 @@ revisions and finding reviews with Datomic Local under
 
 Open:
 
-- `http://localhost:8080/` — minimal page
+- `http://localhost:8080/` — classic fixture page (fallback)
+- `http://localhost:8080/fulcro` — Fulcro UI (requires the UI build above)
 - `http://localhost:8080/api/databook` — JSON fixture data book
 - `GET http://localhost:8080/api/finding-reviews` — list finding reviews
 - `POST http://localhost:8080/api/finding-reviews` — record a finding review

@@ -101,7 +101,7 @@ story end to end, then deepen it.
 
 #+begin_src text
 +--------------------------------------------------------------+
-| Fulcro UI (next)                                             |
+| Fulcro UI (/fulcro, shell + databook views implemented)      |
 |  data book · drill tree · proof-of-cash · findings · review  |
 +----------------------------+---------------------------------+
                              |
@@ -204,11 +204,12 @@ Namespace roots:
   in-memory and Datomic Local backends.
 - =fact-contract.store.datomic= — append-only Datomic Local databook
   revisions and finding reviews with as-of/history support.
+- =fact-contract.ui.core= — Fulcro UI at =/fulcro= (ClojureScript/shadow-cljs).
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
 - =fact-contract.system= — Integrant runtime for config, fixture databook,
   handler, store, and server lifecycle; default memory store plus optional
   Datomic demo profile.
-- Live QBO/Plaid clients/token stores exist under =fact-contract.infra.*=;
+- Live QBO/Plaid clients/token stores exist under =fact-contract.infra.*;
   Integrant live wiring remains pending.
 
 * 5. Core domain model (conceptual)
@@ -607,7 +608,7 @@ findings; proof-of-cash is explicitly `:not-built` because live cash
 roll-forward inputs are not fetched yet. Integrant live config and live UI
 remain pending; fixture demo remains the default UI.
 
-* 9. UI (Fulcro, next)
+* 9. UI (Fulcro at /fulcro)
 
 ** 9.0 Fixture-backed demo runtime (implemented)
 
@@ -631,7 +632,10 @@ clojure -M:demo
 - synthetic fixtures live in `dev/resources/fixtures/`
 - default demo uses memory; `clojure -M:demo 8080 datomic` uses durable
   Datomic Local storage
-- no QBO/Plaid login, tokens, or network in the fixture demo; Fulcro not yet
+- no QBO/Plaid login, tokens, or network in the fixture demo
+- Fulcro UI at `GET /fulcro` (ClojureScript, shadow-cljs, React 18) is built
+  with `npm install && npm run build:ui`; generated bundles are ignored in git
+  while the classic page at `/` remains the fallback
 - fixture data book includes a synthetic Cash drill tree:
   Cash -> Checking/Savings -> GL posting claims -> evidence refs, with a
   passed CheckReport; the page renders expandable nodes with rule/status and
@@ -646,13 +650,19 @@ clojure -M:demo
   API surfaces `:databook/finding-reviews` in `/api/databook`; the memory
   backend resets on restart, while the optional Datomic backend persists
   reviews
+- Fulcro UI loads `/api/databook`, `/api/finding-reviews`, `/api/store/info`,
+  and `/api/databook/history`, and currently covers summary cards, cash
+  drill-down, findings with inline review submission, finding review history
+  with response evidence, proof-of-cash, claims, claim reviews, and store
+  backend/revision history
 - current finding reviews derive an effective finding status in the databook:
   no-exception -> dismissed, exception -> confirmed, open-item with a response
   -> answered (empty response stays open); stale/missing/mismatched reviews
   leave the original status unchanged
 
 
-Build the UI only after the claim/evidence API is stable.
+The Fulcro UI at `/fulcro` is built on top of the stable claim/evidence and
+fixture APIs; the classic page remains available for comparison and fallback.
 
 Views:
 
