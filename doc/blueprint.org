@@ -187,6 +187,11 @@ Namespace roots:
   accounts/get, transactions/sync (read-only).
 - =fact-contract.infra.plaid.fetch= — stored-token accounts and transactions
   snapshot fetch helpers.
+- =fact-contract.demo.live-databook= — pure builder for sandbox-live QBO/Plaid
+  snapshots (proof-of-cash explicitly not-built until live roll-forward inputs
+  are fetched).
+- =fact-contract.infra.live-databook= — orchestration of read-only fetchers
+  into the sandbox-live databook.
 - =fact-contract.demo.fixture-databook= — synthetic data book built from the
   pure adapters, forensic patterns, and proof-of-cash fixtures.
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
@@ -563,6 +568,16 @@ Requirements:
 - Snapshot diffs detect changed/deleted/restated values, mapping changes, and
   post-close modifications.
 - Datomic does not pretend to recover QBO history before capture.
+
+
+** 9.0.1 Sandbox-live databook (implemented, live smoke-verified)
+
+The pure builder consumes live-fetched QBO/Plaid raw snapshots and produces
+account claims plus forensic findings through the same adapters/patterns. Live
+smoke against the existing sandbox credentials returned 60 claims and 9
+findings; proof-of-cash is explicitly `:not-built` because live cash
+roll-forward inputs are not fetched yet. Integrant live config and live UI
+remain pending; fixture demo remains the default UI.
 
 * 9. UI (Fulcro, later)
 
