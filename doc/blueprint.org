@@ -101,7 +101,7 @@ story end to end, then deepen it.
 
 #+begin_src text
 +--------------------------------------------------------------+
-| Fulcro UI (later)                                            |
+| Fulcro UI (next)                                             |
 |  data book · drill tree · proof-of-cash · findings · review  |
 +----------------------------+---------------------------------+
                              |
@@ -114,7 +114,7 @@ story end to end, then deepen it.
                              |
 +----------------------------v---------------------------------+
 | Core Operations                                              |
-|  drill-down · proof-of-cash (later) · checks / comparisons   |
+|  drill-down · checks / comparisons · evidence policy         |
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
@@ -123,7 +123,7 @@ story end to end, then deepen it.
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
-| DD Forensics / Pattern Layer (in progress)                   |
+| DD Forensics / Pattern Layer (4 patterns implemented)        |
 |  pattern source · finding candidates · management questions  |
 +----------------------------+---------------------------------+
                              |
@@ -135,11 +135,15 @@ story end to end, then deepen it.
 +----------------------------+---------------------------------+
                              |
 +----------------------------v---------------------------------+
-| Evidence Store (later: Datomic)                              |
-|  raw snapshots · normalized facts · claims · reviews         |
-|  captured-at · as-of · hashes · transaction history          |
+| Evidence Store (Datomic Local slice implemented)             |
+|  databook revisions · finding reviews · as-of · history      |
+|  captured-at · hashes · append-only revisions                |
 +--------------------------------------------------------------+
 #+end_src
+
+Cross-cutting runtime: Integrant owns config, fixture databook, store, HTTP
+handler, and server lifecycle; the default fixture demo stays in-memory while
+an optional Datomic profile persists revisions and finding reviews.
 
 Namespace roots:
 
@@ -196,13 +200,16 @@ Namespace roots:
   into the sandbox-live databook.
 - =fact-contract.demo.fixture-databook= — synthetic data book built from the
   pure adapters, forensic patterns, and proof-of-cash fixtures.
-- =fact-contract.demo.finding-review-store= — in-memory demo store for
-  finding-review workflow (not yet persisted).
+- =fact-contract.store.finding-review= — finding-review store protocol with
+  in-memory and Datomic Local backends.
+- =fact-contract.store.datomic= — append-only Datomic Local databook
+  revisions and finding reviews with as-of/history support.
 - =fact-contract.web= — minimal JDK HttpServer handler for the fixture demo.
 - =fact-contract.system= — Integrant runtime for config, fixture databook,
-  handler, and server lifecycle.
-- Future runtime adapters: QBO client/token store, Plaid client/transactions,
-  fixture adapters, and the Integrant system layer.
+  handler, store, and server lifecycle; default memory store plus optional
+  Datomic demo profile.
+- Live QBO/Plaid clients/token stores exist under =fact-contract.infra.*=;
+  Integrant live wiring remains pending.
 
 * 5. Core domain model (conceptual)
 
@@ -583,6 +590,13 @@ Requirements:
   post-close modifications.
 - Datomic does not pretend to recover QBO history before capture.
 
+Implemented slice: =fact-contract.store.datomic= stores immutable databook
+revisions (compressed, chunked EDN payloads) and finding-review events in
+Datomic Local, with =get-databook=, =databook-as-of=, =databook-history=, and
+=finding-reviews-as-of=. Integrant can persist the fixture databook on startup
+when the optional Datomic backend is selected. Raw snapshots, claims, and
+checks are not yet persisted in the store.
+
 
 ** 9.0.1 Sandbox-live databook (implemented, live smoke-verified)
 
@@ -593,7 +607,7 @@ findings; proof-of-cash is explicitly `:not-built` because live cash
 roll-forward inputs are not fetched yet. Integrant live config and live UI
 remain pending; fixture demo remains the default UI.
 
-* 9. UI (Fulcro, later)
+* 9. UI (Fulcro, next)
 
 ** 9.0 Fixture-backed demo runtime (implemented)
 
@@ -607,11 +621,17 @@ clojure -M:demo
   inline advisor review forms, proof-of-cash, claims, current/stale reviews)
 - `GET /api/databook` — JSON data book with account claims, forensic
   findings, and a proof-of-cash summary
-- `GET/POST /api/finding-reviews` — in-memory finding-review workflow
-- Integrant owns config, fixture databook, HTTP handler, and HTTP server
-  lifecycle
+- `GET/POST /api/finding-reviews` — finding-review workflow (memory or
+  Datomic backend)
+- `GET /api/databook/history` — persisted databook revisions (empty in memory
+  mode)
+- `GET /api/store/info` — active store backend and databook revision count
+- Integrant owns config, fixture databook, store, HTTP handler, and HTTP
+  server lifecycle
 - synthetic fixtures live in `dev/resources/fixtures/`
-- no QBO/Plaid login, tokens, network, Datomic, or Fulcro yet
+- default demo uses memory; `clojure -M:demo 8080 datomic` uses durable
+  Datomic Local storage
+- no QBO/Plaid login, tokens, or network in the fixture demo; Fulcro not yet
 - fixture data book includes a synthetic Cash drill tree:
   Cash -> Checking/Savings -> GL posting claims -> evidence refs, with a
   passed CheckReport; the page renders expandable nodes with rule/status and
@@ -620,10 +640,12 @@ clojure -M:demo
   (`:databook/reviews`, `:databook/review-summary`) to exercise the review
   version/stale concept in the demo
 - `POST /api/finding-reviews` records an advisor conclusion, management
-  response, finding id, and reviewed evidence hashes in an in-memory Integrant
-  store; `GET /api/finding-reviews` lists them with current/stale status; the
-  API surfaces `:databook/finding-reviews` in `/api/databook` (in-memory only,
-  not yet persisted)
+  response, finding id, and reviewed evidence hashes in the configured
+  Integrant store (memory or Datomic); `GET /api/finding-reviews` lists them
+  with current/stale status; the
+  API surfaces `:databook/finding-reviews` in `/api/databook`; the memory
+  backend resets on restart, while the optional Datomic backend persists
+  reviews
 - current finding reviews derive an effective finding status in the databook:
   no-exception -> dismissed, exception -> confirmed, open-item with a response
   -> answered (empty response stays open); stale/missing/mismatched reviews

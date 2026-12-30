@@ -25,9 +25,16 @@ clojure -T:build test
 ## Run fixture demo
 
 ```bash
-clojure -M:demo        # http://localhost:8080
-clojure -M:demo 9090   # custom port
+clojure -M:demo             # http://localhost:8080, in-memory store
+clojure -M:demo 9090        # custom port
+clojure -M:demo 8080 datomic # optional durable Datomic Local store
 ```
+
+The default demo is fixture-backed and uses an in-memory finding-review store,
+so a restart resets reviews. The optional `datomic` profile persists databook
+revisions and finding reviews with Datomic Local under
+`~/.local/share/fact-contract/datomic` (override with
+`FACT_CONTRACT_DATOMIC_DIR`).
 
 Open:
 
@@ -36,6 +43,11 @@ Open:
 - `GET http://localhost:8080/api/finding-reviews` — list finding reviews
 - `POST http://localhost:8080/api/finding-reviews` — record a finding review
   with `finding-id`, `reviewer`, `conclusion`, optional `management-response`
+  and `response-evidence-refs`
+- `GET http://localhost:8080/api/databook/history` — persisted databook
+  revisions (empty in memory mode)
+- `GET http://localhost:8080/api/store/info` — active store backend and
+  databook revision count
 
 ## Docs
 

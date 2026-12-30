@@ -10,11 +10,20 @@ Run from the repository root:
 clojure -M:demo
 #+end_src
 
+Default mode is fixture-backed with an in-memory finding-review store, so a
+restart resets reviews. For a durable Datomic Local store:
+
+#+begin_src bash
+clojure -M:demo 8080 datomic
+#+end_src
+
 Open:
 
 - =http://localhost:8080/= — interactive fixture demo page
 - =http://localhost:8080/api/databook= — raw JSON data book
 - =http://localhost:8080/api/finding-reviews= — stored finding reviews
+- =http://localhost:8080/api/databook/history= — Datomic databook revisions
+- =http://localhost:8080/api/store/info= — active store backend
 
 No QBO/Plaid login, token, or network access is used by this fixture demo.
 All data is synthetic and clearly labeled.
@@ -109,7 +118,9 @@ Optional second pass:
 - Explain that the review is bound to the finding id and current evidence
   hashes; if evidence changes, review status becomes =stale=.
 
-Note: this demo store is in-memory. Restarting the server resets reviews.
+Note: the default demo store is in-memory; restarting resets reviews. In the
+optional =datomic= profile, reviews and databook revisions persist, and
+=GET /api/databook/history= shows the stored revision metadata.
 
 * 5. Show proof-of-cash
 
@@ -157,7 +168,7 @@ Forensic patterns (Howard Schilit-inspired)
         ↓
 Pure QBO/Plaid adapters
         ↓
-Integrant runtime + HTTP API + demo UI
+Integrant runtime + HTTP API + demo UI (+ optional Datomic Local store)
 #+end_src
 
 Mention live read-only adapters are implemented and smoke-verified against
@@ -167,7 +178,10 @@ deterministic. Live mode can be a follow-up; no login is needed today.
 * 8. Known limitations to say honestly
 
 - Fixture data is synthetic; not a real deal.
-- Finding review store is in-memory.
+- Default finding review store is in-memory; optional Datomic profile persists
+  databook revisions and reviews.
+- Datomic store currently covers databook revisions and finding reviews, not
+  raw QBO/Plaid snapshots or claims.
 - Live proof-of-cash inputs are not built yet.
 - Forensic patterns are heuristics; thresholds are configurable defaults.
 - System produces finding candidates; advisor makes DD conclusions.
