@@ -37,30 +37,30 @@
      :body (transit-read (.body response))}))
 
 (def eql-query
-  [{:ui/dashboard
-    [{:ui/databook
+  [{:dashboard
+    [{:dashboard/databook
       [:databook/id :databook/title :databook/mode
        {:databook/findings [:finding/id :finding/status]}]}
-     {:ui/store-info [:store/backend :databook/revision-count]}]}])
+     {:dashboard/store-info [:store/backend :databook/revision-count]}]}])
 
 (deftest eql-endpoint-serves-dashboard-query
   (let [system (system/start! {:port 0})
         port (get-in system [:fact-contract/web/server :port])]
     (try
       (let [{:keys [status body]} (post-transit port eql-query)
-            dashboard (get-in body [:ui/dashboard])]
+            dashboard (get-in body [:dashboard])]
         (is (= 200 status))
         (is (= "fixture-databook"
-               (get-in dashboard [:ui/databook :databook/id])))
+               (get-in dashboard [:dashboard/databook :databook/id])))
         (is (= "Fact Contract Fixture Data Book"
-               (get-in dashboard [:ui/databook :databook/title])))
-        (is (= :fixture (get-in dashboard [:ui/databook :databook/mode])))
+               (get-in dashboard [:dashboard/databook :databook/title])))
+        (is (= :fixture (get-in dashboard [:dashboard/databook :databook/mode])))
         (is (= 5 (count (get-in dashboard
-                                [:ui/databook :databook/findings]))))
+                                [:dashboard/databook :databook/findings]))))
         (is (= "memory"
-               (get-in dashboard [:ui/store-info :store/backend])))
+               (get-in dashboard [:dashboard/store-info :store/backend])))
         (is (= 0 (get-in dashboard
-                         [:ui/store-info :databook/revision-count]))))
+                         [:dashboard/store-info :databook/revision-count]))))
       (testing "invalid transit body returns error map"
         (let [client (HttpClient/newHttpClient)
               request (-> (HttpRequest/newBuilder
@@ -95,10 +95,10 @@
         (is (= 200 status))
         (is (= {} body)))
       (let [{:keys [status body]} (post-transit port eql-query)
-            dashboard (get-in body [:ui/dashboard])
+            dashboard (get-in body [:dashboard])
             finding (first (filter #(= finding-id (:finding/id %))
                                    (get-in dashboard
-                                           [:ui/databook :databook/findings])))]
+                                           [:dashboard/databook :databook/findings])))]
         (is (= 200 status))
         (is (= :answered (:finding/status finding))))
       (finally
@@ -128,14 +128,14 @@
         (is (= 200 status))
         (is (= {} body)))
       (let [{:keys [status body]} (post-transit port eql-query)
-            dashboard (get-in body [:ui/dashboard])
+            dashboard (get-in body [:dashboard])
             finding (first (filter #(= finding-id (:finding/id %))
                                    (get-in dashboard
-                                           [:ui/databook :databook/findings])))]
+                                           [:dashboard/databook :databook/findings])))]
         (is (= 200 status))
         (is (= "datomic"
-               (get-in dashboard [:ui/store-info :store/backend])))
-        (is (= 1 (get-in dashboard [:ui/store-info :databook/revision-count])))
+               (get-in dashboard [:dashboard/store-info :store/backend])))
+        (is (= 1 (get-in dashboard [:dashboard/store-info :databook/revision-count])))
         (is (= :confirmed (:finding/status finding))))
       (finally
         (system/stop! system)))))

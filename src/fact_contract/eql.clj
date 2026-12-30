@@ -7,23 +7,26 @@
   through the configured store (memory or Datomic)."
   (:require
    [fact-contract.databook-view :as view]
-   [fact-contract.review-command :as review-command]))
+   [fact-contract.review-command :as review-command])
+  (:import
+   (java.math BigDecimal)))
 
 (defn dashboard-data
   [{:keys [databook store]}]
-  {:ui/databook (view/enriched-databook databook store)
-   :ui/store-info (view/store-info-response databook store)
-   :ui/store-history (view/databook-history-response databook store)})
+  {:dashboard/databook (view/enriched-databook databook store)
+   :dashboard/store-info (view/store-info-response databook store)
+   :dashboard/store-history (view/databook-history-response databook store)})
 
 (defn- root-value
   [ctx key]
   (cond
-    (= :ui/dashboard key) (dashboard-data ctx)
-    (= :ui/databook key) (view/enriched-databook (:databook ctx) (:store ctx))
-    (= :ui/store-info key) (view/store-info-response (:databook ctx)
-                                                     (:store ctx))
-    (= :ui/store-history key) (view/databook-history-response (:databook ctx)
-                                                              (:store ctx))
+    (= :dashboard key) (dashboard-data ctx)
+    (= :dashboard/databook key)
+    (view/enriched-databook (:databook ctx) (:store ctx))
+    (= :dashboard/store-info key)
+    (view/store-info-response (:databook ctx) (:store ctx))
+    (= :dashboard/store-history key)
+    (view/databook-history-response (:databook ctx) (:store ctx))
     :else nil))
 
 (declare resolve-value)
@@ -128,10 +131,26 @@
       {:status 400
        :body {:error (str "unknown mutation: " (name sym))}})))
 
+(defn- transit-value
+  "Convert values with no ClojureScript counterpart (BigDecimal) into
+  display-safe strings before Transit encoding."
+  [value]
+  (cond
+    (instance? BigDecimal value) (str value)
+    (map? value) (persistent!
+                  (reduce-kv (fn [m k v]
+                               (assoc! m k (transit-value v)))
+                             (transient {})
+                             value))
+    (vector? value) (mapv transit-value value)
+    (set? value) (into #{} (map transit-value) value)
+    (sequential? value) (mapv transit-value value)
+    :else value))
+
 (defn execute
   "Execute an EQL read or mutation request. Returns {:status n :body data}."
   [ctx query]
   (if (mutation-request? query)
     (execute-mutation ctx query)
     {:status 200
-     :body (execute-query ctx query)}))
+     :body (transit-value (execute-query ctx query))}))

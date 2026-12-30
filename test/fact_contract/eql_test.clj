@@ -7,8 +7,8 @@
    [fact-contract.store.finding-review :as review-store]))
 
 (defn- dashboard-query []
-  [{:ui/dashboard
-    [{:ui/databook
+  [{:dashboard
+    [{:dashboard/databook
       [:databook/id :databook/title :databook/mode
        :databook/counts :databook/proof-of-cash
        :databook/drill-trees
@@ -22,9 +22,9 @@
            :finding-review/finding-status
            :finding-review/management-response
            :finding-review/reviewed-evidence-hashes]}]}]}
-     {:ui/store-info [:store/backend :databook/id
+     {:dashboard/store-info [:store/backend :databook/id
                       :databook/revision-count]}
-     {:ui/store-history [:store/backend :databook/revision-count
+     {:dashboard/store-history [:store/backend :databook/revision-count
                          {:databook/revisions
                           [:databook/revision-id :databook/title]}]}]}])
 
@@ -33,19 +33,19 @@
         store (review-store/memory-store)
         response (eql/execute {:databook databook :store store}
                               (dashboard-query))
-        dashboard (get-in response [:body :ui/dashboard])
-        findings (get-in dashboard [:ui/databook :databook/findings])]
+        dashboard (get-in response [:body :dashboard])
+        findings (get-in dashboard [:dashboard/databook :databook/findings])]
     (is (= 200 (:status response)))
-    (is (= "fixture-databook" (get-in dashboard [:ui/databook :databook/id])))
+    (is (= "fixture-databook" (get-in dashboard [:dashboard/databook :databook/id])))
     (is (= "Fact Contract Fixture Data Book"
-           (get-in dashboard [:ui/databook :databook/title])))
-    (is (= 5 (get-in dashboard [:ui/databook :databook/counts :findings])))
+           (get-in dashboard [:dashboard/databook :databook/title])))
+    (is (= 5 (get-in dashboard [:dashboard/databook :databook/counts :findings])))
     (is (= 5 (count findings)))
     (is (every? #(= :open (:finding/status %)) findings))
     (is (every? #(empty? (:finding/reviews %)) findings))
-    (is (= "memory" (get-in dashboard [:ui/store-info :store/backend])))
-    (is (= 0 (get-in dashboard [:ui/store-info :databook/revision-count])))
-    (is (= [] (get-in dashboard [:ui/store-history :databook/revisions])))))
+    (is (= "memory" (get-in dashboard [:dashboard/store-info :store/backend])))
+    (is (= 0 (get-in dashboard [:dashboard/store-info :databook/revision-count])))
+    (is (= [] (get-in dashboard [:dashboard/store-history :databook/revisions])))))
 
 (deftest dashboard-eql-attaches-review-history-and-effective-status
   (let [databook (fixture/fixture-databook)
@@ -62,10 +62,10 @@
         _ (review-store/put-review! store review)
         response (eql/execute {:databook databook :store store}
                               (dashboard-query))
-        dashboard (get-in response [:body :ui/dashboard])
+        dashboard (get-in response [:body :dashboard])
         updated-finding (first (filter #(= (:finding/id finding) (:finding/id %))
                                       (get-in dashboard
-                                              [:ui/databook :databook/findings])))
+                                              [:dashboard/databook :databook/findings])))
         history (:finding/reviews updated-finding)
         first-review (first history)]
     (is (= :answered (:finding/status updated-finding)))
@@ -81,9 +81,9 @@
   (let [databook (fixture/fixture-databook)
         store (review-store/memory-store)
         response (eql/execute {:databook databook :store store}
-                              [{:ui/dashboard [{:ui/not-there [:a/b]}]}])]
+                              [{:dashboard [{:dashboard/not-there [:a/b]}]}])]
     (is (= 200 (:status response)))
-    (is (= {} (get-in response [:body :ui/dashboard])))))
+    (is (= {} (get-in response [:body :dashboard])))))
 
 (deftest save-finding-review-mutation-updates-dashboard
   (let [databook (fixture/fixture-databook)
@@ -101,10 +101,10 @@
                           :review-id "eql-mutation-review"})])
         dashboard (get-in (eql/execute {:databook databook :store store}
                                        (dashboard-query))
-                          [:body :ui/dashboard])
+                          [:body :dashboard])
         updated-finding (first (filter #(= finding-id (:finding/id %))
                                       (get-in dashboard
-                                              [:ui/databook :databook/findings])))
+                                              [:dashboard/databook :databook/findings])))
         review (first (:finding/reviews updated-finding))]
     (is (= 200 (:status response)))
     (is (= {} (:body response)))
