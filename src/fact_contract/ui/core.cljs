@@ -306,10 +306,15 @@
     (dom/p {:className "muted"}
       (str (or (:proof-of-cash/reason poc) "Not available")))
     (let [adjustments (:proof-of-cash/adjustments poc)
-          items [["Overall" (:proof-of-cash/outcome poc)]
-                 ["Book side" (:proof-of-cash/book-outcome poc)]
-                 ["Bank side" (:proof-of-cash/bank-outcome poc)]
-                 ["Bridge" (:proof-of-cash/bridge-outcome poc)]]]
+          items (cond-> [["Overall" (kw-str (:proof-of-cash/outcome poc))]
+                         ["Book side" (kw-str (:proof-of-cash/book-outcome poc))]
+                         ["Bank side" (kw-str (:proof-of-cash/bank-outcome poc))]
+                         ["Bridge" (kw-str (:proof-of-cash/bridge-outcome poc))]]
+                  (:proof-of-cash/book-closing poc)
+                  (conj ["Book closing" (format-amount (:proof-of-cash/book-closing poc))])
+
+                  (:proof-of-cash/bank-closing poc)
+                  (conj ["Bank closing" (format-amount (:proof-of-cash/bank-closing poc))]))]
       (dom/div {}
         (dom/div {:className "poc-grid"}
           (mapv (fn [[label value]]
@@ -480,6 +485,45 @@
                             "no evidence")))))
                   (range)
                   leaves)))
+        (when (and (= :balance-sheet
+                      (get-in figure [:figure/scope :scope/statement]))
+                   (seq (get-in databook [:databook/proof-of-cash
+                                          :proof-of-cash/bank-accounts])))
+          (let [poc (:databook/proof-of-cash databook)
+                adjustments (:proof-of-cash/adjustments poc)]
+            (dom/div {:className "trail-bank"}
+              (dom/div {:className "trail-bank-head"}
+                (dom/span {:className "trail-bank-kicker"}
+                  "Bank side · Plaid · external")
+                (dom/span {:className (str "status "
+                                           (status-class
+                                            (:proof-of-cash/bridge-outcome poc)))}
+                  (str "bridge "
+                       (kw-str (:proof-of-cash/bridge-outcome poc)))))
+              (dom/div {:className "trail-bank-accounts"}
+                (mapv (fn [acct]
+                        (let [ref (:bank-account/evidence-ref acct)]
+                          (dom/div {:className "trail-bank-row"
+                                    :key (:bank-account/id acct)}
+                            (dom/div {:className "trail-entry-main"}
+                              (dom/div {:className "trail-entry-label"}
+                                (str (:bank-account/name acct)))
+                              (dom/div {:className "trail-entry-source"}
+                                (str (kw-str (:evidence/source-tier ref))
+                                     " · " (kw-str (:evidence/record-type ref))
+                                     ":" (:evidence/record-id ref))))
+                            (dom/span {:className "trail-entry-amount"}
+                              (format-amount (:bank-account/current acct))))))
+                      (:proof-of-cash/bank-accounts poc)))
+              (when-let [adj (first adjustments)]
+                (dom/div {:className "trail-bridge"}
+                  (str "Book " (format-amount (:proof-of-cash/book-closing poc))
+                       " + " (kw-str (:reconciling-item/type adj)) " "
+                       (format-amount (:reconciling-item/value adj))
+                       " = Bank "
+                       (format-amount (:proof-of-cash/bank-closing poc)))))
+              (dom/div {:className "trail-bank-note"}
+                "Bank balances are external evidence, kept separate from ledger postings."))))
         (dom/div {:className "trail-foot"}
           (if refused?
             (str "Missing provenance blocks the figure · " (:figure/id figure))

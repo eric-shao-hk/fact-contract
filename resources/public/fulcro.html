@@ -501,6 +501,31 @@
       letter-spacing: .13em;
       text-transform: uppercase;
     }
+  
+    /* Cash bank-side corroboration */
+    .trail-bank {
+      margin-top: .85rem; padding-top: .75rem;
+      border-top: 1px dashed var(--line-strong);
+    }
+    .trail-bank-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .trail-bank-kicker {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .58rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--accent);
+    }
+    .trail-bank-accounts { margin-top: .35rem; }
+    .trail-bank-row {
+      display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .55rem;
+      align-items: start; padding: .45rem 0; border-bottom: 1px solid var(--line);
+    }
+    .trail-bank-row:last-child { border-bottom: 0; }
+    .trail-bridge {
+      margin-top: .45rem; padding: .42rem .55rem; border-radius: 5px;
+      background: var(--surface-2); border: 1px solid var(--line);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .61rem; color: var(--ink-2); line-height: 1.45;
+    }
+    .trail-bank-note { margin-top: .45rem; color: var(--muted); font-size: .62rem; line-height: 1.4; }
   </style>
 </head>
 <body>
