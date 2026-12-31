@@ -641,6 +641,57 @@
     }
     .trail-cutoff-message { margin-top: .22rem; font-size: .72rem; color: var(--ink-2); line-height: 1.45; }
     .trail-cutoff-question { margin-top: .22rem; font-size: .7rem; color: var(--warn); font-weight: 600; line-height: 1.45; }
+  
+    /* Folder-style tabs */
+    .tabs {
+      display: flex; align-items: flex-end; gap: .3rem;
+      flex-wrap: nowrap; overflow-x: auto;
+      max-width: 1240px; margin: 0 auto;
+      padding: 1rem clamp(1rem, 4vw, 3rem) 0;
+      border-bottom: 1px solid var(--line-strong);
+    }
+    .tab {
+      appearance: none;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      border-radius: 8px 8px 0 0;
+      padding: .6rem .9rem .55rem;
+      margin-bottom: -1px;
+      color: var(--muted);
+      box-shadow: none;
+      transform: none;
+      position: relative;
+      transition: background .12s, border-color .12s, color .12s;
+    }
+    .tab:hover {
+      background: var(--surface);
+      border-color: var(--line-strong);
+      color: var(--ink);
+      transform: none;
+    }
+    .tab.active {
+      background: var(--surface);
+      border-color: var(--line-strong);
+      border-bottom: 1px solid var(--surface);
+      color: var(--ink);
+      box-shadow: inset 0 3px 0 var(--accent);
+      transform: none;
+      padding-bottom: .65rem;
+    }
+    .tab.active:hover {
+      background: var(--surface);
+      border-color: var(--line-strong);
+    }
+    .tab-label { font-size: .82rem; font-weight: 700; }
+    .tab-hint { font-size: .62rem; color: var(--muted); }
+    .tab.active .tab-hint { color: var(--accent); }
+    main { padding-top: 1.15rem; }
+    @media (max-width: 640px) {
+      .tabs { gap: .2rem; }
+      .tab { padding: .5rem .65rem .45rem; }
+      .tab-hint { display: none; }
+    }
   </style>
 </head>
 <body>
