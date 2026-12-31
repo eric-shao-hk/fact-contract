@@ -1,0 +1,101 @@
+#+TITLE: Plaid Cash Corroboration — Plan and Slice 1
+#+DATE: 2026-12-31
+#+TAGS: fact-contract plaid proof-of-cash cash drilldown
+
+* Goal
+
+Let a reviewer open Balance sheet → Cash and see both:
+
+- the ledger composition (GL postings, internal evidence); and
+- the independent bank side (Plaid account balances, external evidence),
+  plus the explicit reconciliation bridge between them.
+
+Plaid must never replace the ledger tree. It is a separate external evidence
+source linked to the same Cash scope.
+
+* Target shape
+
+#+begin_example
+Balance Sheet -> Cash 2,000.00
+  Ledger side (internal, GL postings)
+    Checking 1,200.00
+    Savings    800.00
+  Bank side (Plaid, external)
+    Plaid Checking 1,300.00
+    Plaid Savings    800.00
+  Bridge
+    Book 2,000.00 + outstanding check 100.00 = Bank 2,100.00
+#+end_example
+
+* Slice 1 — implemented in this pass (fixture-only, no Plaid network calls)
+
+- =dev/resources/fixtures/plaid-accounts.edn=: added the synthetic Plaid
+  Savings account (800.00 current and available); Plaid Checking remains
+  1,300.00 current / 1,250.00 available.
+- =fact-contract.demo.fixture-databook=:
+  - builds Plaid balance claims for both accounts:
+    =demo-plaid-checking-balance= and =demo-plaid-savings-balance=;
+  - updates the synthetic proof-of-cash to total Cash:
+    book opening 1,600 + deposits 700 - withdrawals 300 = closing 2,000;
+    bank opening 1,600 + deposits 700 - withdrawals 200 = closing 2,100;
+    explicit reconciling item: outstanding check add 100;
+  - returns =:proof-of-cash/book-closing=, =:proof-of-cash/bank-closing=,
+    and =:proof-of-cash/bank-accounts= with external EvidenceRefs.
+- =fact-contract.ui.core=: the Cash evidence trail now renders a separate
+  Bank side block with Plaid accounts, external evidence refs, and the
+  bridge equation; Revenue/other figures do not show it.
+- Tests cover the two Plaid claims, closing values, bridge outcome, bank
+  account evidence refs, and the updated live-databook claim counts.
+
+This slice needs no SK Plaid token and makes no network calls.
+
+* Slice 2 — Plaid custom Sandbox API (future, not implemented here)
+
+- Extend =fact-contract.infra.plaid.client= to pass =options= to
+  =/sandbox/public_token/create= (custom user with =override_username
+  "user_custom"= and JSON =override_password=) and to call
+  =/sandbox/transactions/create=.
+- Use one reusable Sandbox Item and snapshot responses once into local EDN
+  or the evidence store; do not call Plaid on every page load or click.
+- Keep live smoke tests manual and credential-dependent; never commit
+  tokens or credentials.
+
+* Plaid Sandbox facts and limits (checked 2026-12-31)
+
+- Sandbox is free for development/testing; there is no per-call Sandbox
+  charge in the published docs, but rate limits still apply.
+- Custom Sandbox user:
+  - configure via Dashboard Sandbox Studio or
+    =/sandbox/public_token/create= with =options.override_username=
+    "user_custom" and =options.override_password= JSON string;
+  - supports =override_accounts= with =starting_balance=,
+    =force_available_balance=, and transactions;
+  - limitations: config must stay under roughly 55 KB / 250 transactions,
+    and more than roughly 10 accounts on one custom user is unsupported;
+  - custom users may behave inconsistently at OAuth institutions; use a
+    non-OAuth test institution when needed.
+- =/sandbox/transactions/create=:
+  - adds up to 10 transactions per call to an existing Sandbox Item;
+  - calls can be repeated; transactions persist and appear in the next
+    =/transactions/sync=;
+  - dates must be today or up to 730 days in the past; no future dates.
+- Relevant Sandbox rate limits:
+  - =/sandbox/public_token/create=: 30/min per client;
+  - =/sandbox/transactions/create=: 2/min per Item, 50/min per client;
+  - =/accounts/get=: 100/min per Item, 5,000/min per client;
+  - =/accounts/balance/get=: 25/min and 1,500/hour per Item, 1,200/min per client;
+  - =/transactions/sync=: 50/min per Item, 1,000/min per client.
+- Sources:
+  - https://plaid.com/docs/sandbox/user-custom/
+  - https://plaid.com/docs/api/sandbox/
+  - https://plaid.com/docs/errors/rate-limit-exceeded/
+
+* Verification
+
+#+begin_src bash
+clojure -T:build test
+npm run build:ui
+# Headless/CDP smoke: open http://localhost:8080/fulcro, select Cash,
+# verify Bank side shows Plaid Checking 1,300 and Plaid Savings 800
+# and bridge: Book 2,000 + outstanding-check 100 = Bank 2,100.
+#+end_src
