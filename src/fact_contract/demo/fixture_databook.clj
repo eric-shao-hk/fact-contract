@@ -462,7 +462,7 @@
   (let [rows revenue-invoice-rows
         root-claim (claim/claim
                     {:id "demo-revenue-rollup"
-                     :label "Revenue — cut-off support"
+                     :label "Revenue"
                      :value (reduce + 0M (map :amount rows))
                      :owner :management
                      :assertion :recorded-composition
@@ -526,7 +526,7 @@
   (let [refused-revenue
         (figure/figure
          {:figure/id "demo-revenue-refused"
-          :figure/label "Revenue — cut-off support"
+          :figure/label "Revenue"
           :figure/scope revenue-scope
           :figure/contributions
           (mapv revenue-figure-entry revenue-invoice-rows)})

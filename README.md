@@ -86,7 +86,7 @@ workflow, and the evidence store.
 
 ;; Refused: no amount key, missing entries named
 {:figure/id "demo-revenue-refused"
- :figure/label "Revenue — cut-off support"
+ :figure/label "Revenue"
  :figure/scope {...}
  :figure/status :refused
  :figure/reason :no-provenance

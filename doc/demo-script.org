@@ -61,7 +61,7 @@ Start with Statement review on the primary UI (Reported figures on classic):
 
 1. =Cash — stated= shows the exact amount =2000.00=, =5= contributing
    entries, and evidence-version chips.
-2. =Revenue — cut-off support= shows status =refused=, label *Amount
+2. =Revenue= shows status =refused=, label *Amount
    withheld*, reason =no-provenance=, =1 of 3 entries have no provenance=,
    and a chip naming =demo-invoice-1003=.
 3. Point out that there is no amount anywhere on the refused card.
