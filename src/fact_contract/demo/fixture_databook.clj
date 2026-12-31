@@ -369,16 +369,6 @@
      :drill/evidence-refs evidence-refs
      :drill/children children}))
 
-(defn- demo-drill-trees
-  []
-  (let [root (demo-cash-drill-node)
-        report (check/check-tree root)]
-    [{:drill/tree-id "demo-cash-rollup"
-      :drill/title "Cash → Accounts → GL postings → Evidence"
-      :drill/root (drill-node-summary root)
-      :drill/check-report {:check-report/outcome (:check-report/outcome report)
-                           :check-report/result-count (count (:check-report/results report))}}]))
-
 (def revenue-scope
   {:scope/entity "sandbox"
    :scope/statement :income-statement
@@ -386,6 +376,84 @@
    :scope/from "2026-11-01"
    :scope/to "2026-11-30"
    :scope/currency :USD})
+
+(def ^:private revenue-invoice-rows
+  [{:id "demo-invoice-1001"
+    :label "Invoice INV-1001 — Acme"
+    :amount 3200.00M
+    :evidenced? true}
+   {:id "demo-invoice-1002"
+    :label "Invoice INV-1002 — Beta"
+    :amount 1800.00M
+    :evidenced? true}
+   {:id "demo-invoice-1003"
+    :label "Invoice INV-1003 — cut-off support"
+    :amount 900.00M
+    :evidenced? false}])
+
+(defn- revenue-evidence-ref
+  [invoice-id amount]
+  (ev/evidence-ref
+   {:snapshot demo-snapshot
+    :source :ledger
+    :source-tier :internal
+    :record-type :qbo-invoice
+    :record-id invoice-id
+    :record {:id invoice-id :amount amount}}))
+
+(defn- revenue-invoice-node
+  [{:keys [id label amount evidenced?]}]
+  (let [claim (claim/claim
+               {:id id
+                :label label
+                :value (when evidenced? amount)
+                :owner :management
+                :assertion :occurrence
+                :scope revenue-scope
+                :provenance :demo-fixture
+                :version "2026-11"})]
+    (if evidenced?
+      (claim/evidenced-node claim [(revenue-evidence-ref id amount)])
+      (claim/unknown-node claim :no-provenance))))
+
+(defn- demo-revenue-drill-node
+  []
+  (let [rows revenue-invoice-rows
+        root-claim (claim/claim
+                    {:id "demo-revenue-rollup"
+                     :label "Revenue — cut-off support"
+                     :value (reduce + 0M (map :amount rows))
+                     :owner :management
+                     :assertion :recorded-composition
+                     :scope revenue-scope
+                     :provenance :demo-rollup
+                     :version "2026-11"})]
+    (claim/composed-node
+     root-claim
+     (claim/rule {:id :composition/sum :version "rule-v1"})
+     (mapv revenue-invoice-node rows))))
+
+(defn- tree-summary
+  [tree-id figure-id title root]
+  (let [report (check/check-tree root)]
+    {:drill/tree-id tree-id
+     :drill/figure-id figure-id
+     :drill/title title
+     :drill/root (drill-node-summary root)
+     :drill/check-report {:check-report/outcome (:check-report/outcome report)
+                          :check-report/result-count
+                          (count (:check-report/results report))}}))
+
+(defn- demo-drill-trees
+  []
+  [(tree-summary "demo-cash-rollup"
+                 "demo-cash-stated"
+                 "Cash → Accounts → GL postings → Evidence"
+                 (demo-cash-drill-node))
+   (tree-summary "demo-revenue-rollup"
+                 "demo-revenue-refused"
+                 "Revenue → Invoices → Source evidence"
+                 (demo-revenue-drill-node))])
 
 (defn- evidenced-leaf-nodes
   [node]
@@ -406,18 +474,11 @@
      :entry/evidence-ref ref}))
 
 (defn- revenue-figure-entry
-  [invoice-id amount evidenced?]
-  (cond-> {:entry/id invoice-id
+  [{:keys [id amount evidenced?]}]
+  (cond-> {:entry/id id
            :entry/amount amount}
     evidenced?
-    (assoc :entry/evidence-ref
-           (ev/evidence-ref
-            {:snapshot demo-snapshot
-             :source :ledger
-             :source-tier :internal
-             :record-type :qbo-invoice
-             :record-id invoice-id
-             :record {:id invoice-id :amount amount}}))))
+    (assoc :entry/evidence-ref (revenue-evidence-ref id amount))))
 
 (defn- demo-figures
   []
@@ -427,9 +488,7 @@
           :figure/label "Revenue — cut-off support"
           :figure/scope revenue-scope
           :figure/contributions
-          [(revenue-figure-entry "demo-invoice-1001" 3200.00M true)
-           (revenue-figure-entry "demo-invoice-1002" 1800.00M true)
-           (revenue-figure-entry "demo-invoice-1003" 900.00M false)]})
+          (mapv revenue-figure-entry revenue-invoice-rows)})
         stated-cash
         (figure/figure
          {:figure/id "demo-cash-stated"

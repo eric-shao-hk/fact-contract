@@ -48,3 +48,24 @@
     (is (= 2000.00M (:figure/amount stated)))
     (is (= 5 (:figure/entries stated)))
     (is (set? (:figure/evidence-version stated)))))
+
+(deftest fixture-databook-includes-two-statement-figure-drill-trees
+  (let [databook (fixture-databook/fixture-databook)
+        trees (:databook/drill-trees databook)
+        cash-tree (first (filter #(= "demo-cash-rollup" (:drill/tree-id %)) trees))
+        revenue-tree (first (filter #(= "demo-revenue-rollup" (:drill/tree-id %)) trees))
+        revenue-root (:drill/root revenue-tree)
+        invoice-children (:drill/children revenue-root)]
+    (is (= 2 (count trees)))
+    (is (= "demo-cash-stated" (:drill/figure-id cash-tree)))
+    (is (= "demo-revenue-refused" (:drill/figure-id revenue-tree)))
+    (is (= "unknown"
+           (name (get-in revenue-tree [:drill/check-report :check-report/outcome]))))
+    (is (= "unknown" (name (:drill/status revenue-root))))
+    (is (= ["demo-invoice-1001" "demo-invoice-1002" "demo-invoice-1003"]
+           (mapv :drill/claim-id invoice-children)))
+    (is (= ["supported" "supported" "unknown"]
+           (mapv (comp name :drill/status) invoice-children)))
+    (is (nil? (:drill/value (last invoice-children))))
+    (is (empty? (:drill/evidence-refs (last invoice-children))))
+    (is (seq (:drill/evidence-refs (first invoice-children))))))
