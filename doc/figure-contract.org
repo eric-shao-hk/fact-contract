@@ -80,6 +80,6 @@ constraints".
 - API: =GET /api/databook= and the Transit EQL dashboard query return
   =:databook/figures=. The refused figure has no =:figure/amount= key.
 - UI: the primary Fulcro UI at =/fulcro= renders reported figures above the
-  drill-down (the classic =/= fallback mirrors it), with a withheld card naming
+  drill-down (the classic =/classic= fallback mirrors it), with a withheld card naming
   missing entry ids for refused figures and the exact amount plus
   evidence-version chips for stated figures.

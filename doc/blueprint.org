@@ -628,7 +628,7 @@ clojure -M:demo
 
 - `GET /fulcro` — primary Fulcro UI over the Transit EQL remote (build with
   `npm install && npm run build:ui`)
-- `GET /` — classic fallback page (summary, figures, findings/questions,
+- `GET /classic` — classic fallback page (summary, figures, findings/questions,
   inline advisor review forms, proof-of-cash, claims, current/stale reviews)
 - `GET /api/databook` — JSON data book with account claims, forensic
   findings, and a proof-of-cash summary

@@ -107,7 +107,8 @@ clojure -M:demo 8080 datomic      # optional durable Datomic Local store
 ```
 
 **Primary entry point: `http://localhost:8080/fulcro`** — the Fulcro UI over
-the Transit EQL graph remote. The classic page at `/` remains as a fallback.
+the Transit EQL graph remote. The root `/` redirects there, and the classic
+page remains available at `/classic` as a fallback.
 
 The primary Fulcro UI has three tabs:
 
@@ -129,7 +130,8 @@ Open:
 
 - **`http://localhost:8080/fulcro` — primary Fulcro UI (requires the UI build
   above)**
-- `http://localhost:8080/` — classic fixture page (fallback)
+- `http://localhost:8080/` — redirects to `/fulcro`
+- `http://localhost:8080/classic` — classic fixture page (fallback)
 - `http://localhost:8080/api/databook` — JSON fixture data book, including
   `:databook/figures` (stated and refused; refused figures have no
   `:figure/amount`)

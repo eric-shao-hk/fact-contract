@@ -33,6 +33,11 @@
                  "application/json; charset=utf-8"
                  (json/generate-string data)))
 
+(defn- send-redirect
+  [^HttpExchange exchange location]
+  (.set (.getResponseHeaders exchange) "Location" location)
+  (.sendResponseHeaders exchange 302 -1))
+
 (def ^:private index-html
   (slurp (io/resource "public/index.html")))
 
@@ -126,6 +131,9 @@
            (send-json exchange 405 {:error "method not allowed"})
 
            (= "/" path)
+           (send-redirect exchange "/fulcro")
+
+           (or (= "/classic" path) (= "/classic/" path))
            (send-response exchange 200 "text/html; charset=utf-8" index-html)
 
            (or (= "/fulcro" path) (= "/fulcro/" path))

@@ -105,7 +105,7 @@
         actual-port (get-in system [:fact-contract/web/server :port])
         url (str "http://localhost:" actual-port)]
     (println (str "Fulcro UI (primary): " url "/fulcro"))
-    (println (str "Classic fallback: " url "/"))
+    (println (str "Classic fallback: " url "/classic"))
     (println (str "Store backend: " (name (:store-backend opts))))
     (.addShutdownHook (Runtime/getRuntime)
                       (Thread. (reify Runnable

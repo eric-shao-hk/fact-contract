@@ -27,7 +27,7 @@ Open the **primary Fulcro UI first**:
 
 - *http://localhost:8080/fulcro* — primary Fulcro UI over the =/api/eql=
   Transit graph remote (requires the UI build above)
-- =http://localhost:8080/= — classic fixture demo page (fallback)
+- =http://localhost:8080/classic= — classic fixture demo page (fallback); =/= redirects to =/fulcro=
 - =http://localhost:8080/api/databook= — raw JSON data book
 - =http://localhost:8080/api/finding-reviews= — stored finding reviews
 - =http://localhost:8080/api/databook/history= — Datomic databook revisions

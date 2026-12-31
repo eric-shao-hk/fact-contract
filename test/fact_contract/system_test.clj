@@ -3,7 +3,10 @@
    [cheshire.core :as json]
    [clojure.test :refer [deftest is testing]]
    [fact-contract.store.finding-review :as review-store]
-   [fact-contract.system :as system]))
+   [fact-contract.system :as system])
+  (:import
+   (java.net URI)
+   (java.net.http HttpClient HttpClient$Redirect HttpRequest HttpResponse$BodyHandlers)))
 
 (deftest fixture-demo-system-starts-and-serves-databook
   (let [system (system/start! {:port 0})
@@ -35,9 +38,22 @@
                    "period-end-invoice-uncollected"}
                  (set (map (comp name :finding/type)
                            (:databook/findings data)))))))
-      (testing "HTML page is served"
+      (testing "Root redirects to the Fulcro UI"
+        (let [client (-> (HttpClient/newBuilder)
+                         (.followRedirects HttpClient$Redirect/NEVER)
+                         (.build))
+              request (-> (HttpRequest/newBuilder
+                           (URI/create (str "http://localhost:" port "/")))
+                          (.GET)
+                          (.build))
+              response (.send client request
+                              (HttpResponse$BodyHandlers/ofString))]
+          (is (= 302 (.statusCode response)))
+          (is (= "/fulcro"
+                 (first (seq (.allValues (.headers response) "location")))))))
+      (testing "Classic page remains available at /classic"
         (is (re-find #"Fact Contract Fixture Data Book"
-                     (slurp (str "http://localhost:" port "/")))))
+                     (slurp (str "http://localhost:" port "/classic")))))
       (testing "Fulcro shell page is served"
         (is (re-find #"Fulcro UI"
                      (slurp (str "http://localhost:" port "/fulcro")))))
