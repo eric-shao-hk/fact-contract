@@ -526,6 +526,103 @@
       font-size: .61rem; color: var(--ink-2); line-height: 1.45;
     }
     .trail-bank-note { margin-top: .45rem; color: var(--muted); font-size: .62rem; line-height: 1.4; }
+  
+    /* Guided exploration cues */
+    .guided-text { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+    .guided-hint { color: var(--ink-2); }
+    .guided-try { display: inline-flex; gap: .35rem; flex-wrap: wrap; margin-left: .25rem; }
+    .guided-try-btn {
+      background: var(--surface); border: 1px solid var(--accent-border);
+      color: var(--accent); border-radius: 999px; padding: .22rem .55rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .61rem; font-weight: 650; letter-spacing: .01em; cursor: pointer;
+      white-space: nowrap;
+    }
+    .guided-try-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.statement-val::after {
+      content: "↗"; font-size: .56rem; line-height: 1; opacity: .38;
+      margin-left: .22rem; flex: none;
+    }
+    button.statement-val.selected::after { opacity: .85; }
+    button.statement-val.refused::after { content: "↗"; }
+  
+    /* Stronger clickable affordances */
+    .tabs { gap: .55rem; }
+    .tab {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: .56rem .85rem;
+      box-shadow: 0 1px 0 rgba(23, 33, 29, .06);
+      transition: background .12s, border-color .12s, transform .12s, box-shadow .12s;
+    }
+    .tab:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+    .tab.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #fffdf7;
+      box-shadow: 0 2px 0 rgba(23, 33, 29, .18);
+    }
+    .tab.active:hover { background: var(--ink); border-color: var(--ink); transform: none; }
+    .tab.active .tab-hint { color: #cbd9d2; }
+
+    button.statement-val {
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      border-radius: 6px;
+      padding: .32rem .42rem;
+      margin: .18rem .16rem;
+      font-weight: 650;
+      box-shadow: 0 1px 0 rgba(23, 33, 29, .05);
+      transition: background .12s, border-color .12s, color .12s, box-shadow .12s;
+    }
+    button.statement-val:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-2);
+    }
+    button.statement-val.refused {
+      border-color: var(--bad-border);
+      background: var(--bad-bg);
+      color: var(--bad);
+    }
+    button.statement-val.selected {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #fffdf7;
+    }
+    button.statement-val.refused.selected {
+      background: var(--bad);
+      border-color: var(--bad);
+      color: #fff;
+    }
+    button.statement-val::after {
+      content: "↗";
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 1.05rem; height: 1.05rem;
+      margin-left: .3rem; padding: 0 .18rem;
+      border: 1px solid var(--accent-border);
+      border-radius: 3px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: .62rem; font-weight: 700; line-height: 1;
+      opacity: 1;
+    }
+    button.statement-val.refused::after {
+      border-color: var(--bad-border);
+      background: #fff;
+      color: var(--bad);
+    }
+    button.statement-val.selected::after {
+      border-color: rgba(255, 255, 255, .35);
+      background: rgba(255, 255, 255, .16);
+      color: #fff;
+    }
   </style>
 </head>
 <body>

@@ -413,6 +413,7 @@
                                             (when refused? " refused")
                                             (when selected? " selected"))
                             :aria-pressed (str selected?)
+                            :title "Open evidence trail"
                             :onClick (fn [_]
                                        (comp/transact!
                                         this
@@ -531,7 +532,7 @@
     (dom/aside {:className "trail trail-empty"}
       (dom/div {:className "trail-kicker"} "Evidence trail")
       (dom/p {:className "muted"}
-        "Select a figure in P&L or Balance sheet to open its evidence trail."))))
+        "Click a figure value — try Cash 2,000 or Revenue withheld — to open its evidence trail."))))
 
 (defn- figures-for-statement
   [databook statement]
@@ -546,7 +547,25 @@
       (dom/div {:className "guided-strip"}
         (dom/div {:className "guided-text"}
           (dom/strong {} "Guided review")
-          " moves between the two statement figures. Click either figure to take over.")
+          (dom/span {:className "guided-hint"}
+            " Click a value to open its evidence trail, or try:")
+          (dom/div {:className "guided-try"}
+            (dom/button {:type "button"
+                         :className "guided-try-btn"
+                         :onClick (fn [_]
+                                    (comp/transact!
+                                     this
+                                     [(set-selected-figure
+                                       {:figure-id "demo-revenue-refused"})]))}
+              "Revenue withheld → missing entry")
+            (dom/button {:type "button"
+                         :className "guided-try-btn"
+                         :onClick (fn [_]
+                                    (comp/transact!
+                                     this
+                                     [(set-selected-figure
+                                       {:figure-id "demo-cash-stated"})]))}
+              "Cash 2,000 → Plaid bank side")))
         (dom/div {:className "guided-dots" :aria-hidden "true"}
           (mapv (fn [figure-id]
                   (dom/span {:className (str "guided-dot"
