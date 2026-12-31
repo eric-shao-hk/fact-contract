@@ -3,6 +3,12 @@
 #+DATE: 2026-12-29
 #+TAGS: fact-contract blueprint clojure drill datomic qbo plaid
 
+* Status note
+
+This is the original architecture blueprint. Some implementation status lines
+are historical snapshots; later slices are documented in the code, README,
+and =doc/plaid-cash-corroboration.org=.
+
 * 1. Purpose
 
 Fact Contract is an evidence and drill-down layer for financial due diligence.
@@ -535,7 +541,7 @@ masquerade as live evidence.
 
 Primary story: “Cash is real?”
 
-Howard Schilit directs the questions. The system supplies evidence and
+Howard Schilit-inspired questions guide the review. The system supplies evidence and
 candidate findings.
 
 Questions:
@@ -726,7 +732,7 @@ domain modeling.
 
 - Cash drill-down and proof-of-cash
 - Revenue drill-down with AR and GL evidence
-- Howard Schilit suspicious-question prompts and advisor review flow
+- Howard Schilit-inspired suspicious-question prompts and advisor review flow
 - Demo runnable from the web UI
 
 ** M5. Datomic evidence store
@@ -770,7 +776,7 @@ A future demo is successful when a DD advisor can:
    exceptions visible.
 3. Compare QBO cash with an independent Plaid sandbox bank source and see
    matched/unmatched differences.
-4. Ask Howard Schilit-style suspicious questions and get finding candidates
+4. Ask Howard Schilit-inspired suspicious questions and get finding candidates
    with evidence paths, not auto-accusations.
 5. Record an advisor review bound to an evidence version.
 6. In Datomic, replay what was known at a prior evidence time and see when a
@@ -790,5 +796,5 @@ A future demo is successful when a DD advisor can:
 - How should dimensions (class, location, department) participate in account
   composition?
 - What is the first Datomic schema and which facts need bitemporal semantics?
-- How should Howard Schilit / advisor prompts be represented: static
+- How should Schilit-inspired / advisor prompts be represented: static
   question library, rule-driven finding candidates, or both?

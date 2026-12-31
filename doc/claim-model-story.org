@@ -20,26 +20,25 @@ corresponds to:
 - Tests: =test/fact_contract/core/*=, =test/fact_contract/accounting/*=,
   =test/fact_contract/adapters/*=
 
-The postscript records the corrections from the 2026-12-29 review by the DD
-advisory panel and the accounting perspective. The core claim model is
-unchanged, but the simplified statement that a GL row is "final evidence" has
-been corrected.
+The postscript records the corrections from the 2026-12-29 DD and accounting
+review. The core claim model is unchanged, but the simplified statement that a
+GL row is "final evidence" has been corrected.
 
 * The Story: Is the Cash Real?
 
 ** Act 1: The Seller Hands Over a Number
 
-In the meeting room, Howard Schilit asks: "How much cash does this company
+In the meeting room, a DD advisor asks: "How much cash does this company
 have on its books?"
 
-The seller's CFO answers: "As of November 30, Cash is 2,901.00."
+The seller's CFO answers: "As of November 30, Cash is 2,000.00."
 
 The system does not treat this number as a fact. It records a *Claim*:
 
 #+begin_example
 Claim
   id         cash-2026-11-30
-  value      2901.00
+  value      2000.00
   owner      management
   assertion  recorded-composition
   scope      entity=sandbox, statement=balance-sheet,
@@ -57,13 +56,13 @@ This is a record of "someone asserts this," not a "fact."
 - provenance: where it came from
 - version: which version it is
 
-The same number can carry different assertions. For example, "Cash 2,901 is
-recorded on the books" and "Cash 2,901 actually exists and is available on
+The same number can carry different assertions. For example, "Cash 2,000 is
+recorded on the books" and "Cash 2,000 actually exists and is available on
 November 30" are two different Claims and require different evidence.
 
 ** Act 2: What Is This Number Made Of?
 
-Howard asks next: "Where does 2,901 come from?"
+The advisor asks next: "Where does 2,000 come from?"
 
 The system finds a mapping claim:
 
@@ -77,10 +76,10 @@ can be reviewed, changed, and can be wrong.
 The system expands the claim into a *Composed* node:
 
 #+begin_example
-Claim Cash = 2,901
+Claim Cash = 2,000
 └─ basis: composed
    rule: sum-accounts/v1
-   ├─ Claim Checking = 2,101
+   ├─ Claim Checking = 1,200
    └─ Claim Savings  = 800
 #+end_example
 
@@ -91,7 +90,7 @@ Checking, and which GL postings make up Savings.
 
 ** Act 3: Why Should We Trust the Account Balance?
 
-Howard asks again: "Why should I believe the 2,101 in Checking?"
+The advisor asks again: "Why should I believe the 1,200 in Checking?"
 
 The system goes further down:
 
@@ -144,7 +143,7 @@ silently skip either case.
 
 ** Act 4: Does Book Cash Match Bank Cash?
 
-Howard turns to another question: "The books say 2,901. What about the bank?"
+The advisor turns to another question: "The books say 2,000. What about the bank?"
 
 This time we do not drill further into the QBO ledger. We open another
 independent source: a custom Plaid bank fixture.
@@ -171,7 +170,7 @@ independent source.
 This is *proof of cash*: horizontal reconciliation.
 
 If the two sides agree, the node is supported. If there is a difference of
-120, the system produces a finding candidate, for example:
+100, the system produces a finding candidate, for example:
 
 #+begin_example
 type: :unreconciled-difference
@@ -180,8 +179,7 @@ evidence-refs: [QBO payment, bank transaction list]
 #+end_example
 
 The system only raises a suspicious point; it does not automatically conclude
-fraud. Howard asks the follow-up questions, and the advisor reaches a
-conclusion.
+fraud. The advisor asks the follow-up questions and reaches a conclusion.
 
 ** Act 5: The System Has Only Five Ways to Answer "Why"
 
@@ -221,7 +219,7 @@ advisor                the advisor concludes it
 
 What the system computes is a finding candidate, not a final conclusion.
 
-Howard is the director: he designs the questions and the suspicious narrative.
+The DD advisor directs the inquiry: designing the questions and the suspicious narrative.
 The system is the stage manager: it lays out the evidence paths.
 The advisor makes the final judgment: Is this explanation credible? Is the
 evidence sufficient?
@@ -292,7 +290,7 @@ the claim.
 ** 3. Evidence layers (conceptual)
 
 #+begin_example
-L0 Report claim: Cash = 2,901
+L0 Report claim: Cash = 2,000
 L1 Books: accounts -> GL postings
 L2 Source transaction: Invoice / Payment / Bill / JournalEntry (ERP source record)
 L3 Supporting documents: contracts, orders, delivery notes, invoice PDFs,

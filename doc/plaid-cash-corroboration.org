@@ -47,7 +47,7 @@ Balance Sheet -> Cash 2,000.00
 - Tests cover the two Plaid claims, closing values, bridge outcome, bank
   account evidence refs, and the updated live-databook claim counts.
 
-This slice needs no SK Plaid token and makes no network calls.
+This slice needs no personal Plaid token and makes no network calls.
 
 * Slice 2 — Plaid custom Sandbox API (future, not implemented here)
 

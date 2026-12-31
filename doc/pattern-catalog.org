@@ -406,8 +406,8 @@ beyond having at least one adjacent pair.
 
 * Future pattern backlog
 
-The advisory panel (Howard Schilit) prioritized these candidates after the
-four implemented patterns and this trust pack:
+These candidates were prioritized for the next iteration after the four
+implemented patterns and this trust pack:
 
 1. manual journal entry reversal or mirror pairs;
 2. one-time adjustment or unusual memo pattern;

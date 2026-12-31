@@ -70,8 +70,8 @@ two branches are disjoint closed key sets (specs =::stated-figure= and
 Clojure code and Fulcro/EQL/Transit prefer plain maps with namespaced keys
 over class hierarchies. The map still resembles a single "figure" value, but
 closed branch specs and constructor-only creation make illegal states
-unrepresentable at the boundaries. This is "B's map shape with A's disjoint
-constraints".
+unrepresentable at the boundaries. This keeps a plain tagged-map shape while enforcing
+disjoint, closed constraints.
 
 * Where it is exposed
 

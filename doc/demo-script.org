@@ -4,16 +4,16 @@
 
 * 1. Start the demo
 
-Run from the repository root:
-
-#+begin_src bash
-clojure -M:demo
-#+end_src
-
 Build the primary UI first:
 
 #+begin_src bash
 npm install && npm run build:ui
+#+end_src
+
+Run from the repository root:
+
+#+begin_src bash
+clojure -M:demo
 #+end_src
 
 Default mode is fixture-backed with an in-memory finding-review store, so a
@@ -42,19 +42,22 @@ All data is synthetic and clearly labeled.
 Mechanical checks prove the books tie; forensic patterns turn suspicious
 accounting signals into finding candidates and management questions.”
 
-Show the top of the page:
+Show the top of the page (primary Fulcro UI or classic fallback):
 
-- mode = fixture
-- synthetic = true
 - 2 reported figures: 1 stated, 1 refused
-- 2 account claims
+- 3 account claims
 - 5 findings across 4 patterns
 - 2 claim reviews (current + stale)
 - proof-of-cash overall = passed
 
+The primary Fulcro UI has three tabs: *Statement review* (P&L and Balance
+sheet with the evidence trail), *Proof of cash*, and *Findings & reviews*.
+The classic page at =/classic= mirrors the same views in a single fallback
+page; the steps below describe the classic fallback layout.
+
 * 2.4 Show reported figures (the refusal rule)
 
-Start with the Reported figures section:
+Start with Statement review on the primary UI (Reported figures on classic):
 
 1. =Cash — stated= shows the exact amount =2000.00=, =5= contributing
    entries, and evidence-version chips.
@@ -76,7 +79,7 @@ a client cannot accidentally display one.
 
 * 2.5 Show drill-down
 
-Scroll to the Drill-down section. The page shows an expandable claim tree:
+Open the full drill-down tree (the evidence trail summary is on the right in the primary UI):
 
 ```text
 Cash = 2,000.00
@@ -165,7 +168,7 @@ Scroll to the Proof of cash section:
 
 Explain the story:
 
-- Book closing 1200 + outstanding check 100 = bank closing 1300.
+- Book closing 2,000 + outstanding check 100 = bank closing 2,100.
 - Unexplained differences would become a finding instead of silently
   balancing.
 
@@ -173,8 +176,9 @@ Explain the story:
 
 Claims section:
 
-- QBO TrialBalance Checking = 2101.00 (internal evidence)
-- Plaid Checking balance = 1300.00 (external evidence)
+- QBO TrialBalance Checking = 1,200.00 (internal evidence)
+- Plaid Checking balance = 1,300.00 (external evidence)
+- Plaid Savings balance = 800.00 (external evidence)
 
 Claim reviews section:
 
