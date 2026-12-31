@@ -15,12 +15,19 @@
    [com.fulcrologic.fulcro.react.version18 :refer [with-react18]]))
 
 
-(declare save-finding-review Dashboard load-dashboard!)
+(declare save-finding-review set-active-tab set-selected-figure Dashboard load-dashboard!)
 
 (defonce app
   (-> (app/fulcro-app
        {:remotes {:remote (fhr/fulcro-http-remote {:url "/api/eql"})}
-        :client-did-mount (fn [_] (load-dashboard!))
+:client-did-mount (fn [_]
+                            (swap! (::app/state-atom app)
+                                   assoc :ui/active-tab
+                                   (case js/location.hash
+                                     "#proof-of-cash" :proof-of-cash
+                                     "#findings" :findings
+                                     :statements))
+                            (load-dashboard!))
         :global-error-action
         (fn [{:keys [state result]}]
           (swap! state assoc :ui/error
@@ -261,46 +268,8 @@
 (def ui-store-history (comp/factory StoreHistory))
 
 ;; ---------------------------------------------------------------------------
-;; Read-only drill tree helpers (nested drill nodes stay a scalar map)
+;; Render helpers
 ;; ---------------------------------------------------------------------------
-
-(defn- render-drill-node
-  [node depth]
-  (let [kind (:drill/basis-kind node)
-        status (:drill/status node)
-        rule (:drill/rule node)
-        refs (:drill/evidence-refs node)
-        children (:drill/children node)]
-    (dom/details {:className "drill-node"
-                  :key (:drill/claim-id node)
-                  :open (< depth 2)}
-      (dom/summary {}
-        (dom/span {:className "drill-label"} (str (:drill/label node)))
-        (dom/span {:className "drill-value"} (str "= " (:drill/value node)))
-        (dom/span {:className "kind"} (kw-str kind))
-        (dom/span {:className (str "status " (status-class status))}
-          (kw-str status)))
-      (dom/div {:className "drill-body"}
-        (dom/div {:className "meta"}
-          (str (:drill/claim-id node)
-               " · " (kw-str (:drill/assertion node))
-               (when rule
-                 (str " · rule " (kw-str (:rule/id rule)) " "
-                      (kw-str (:rule/version rule))))))
-        (evidence-chips refs)
-        (mapv #(render-drill-node % (inc depth)) children)))))
-
-(defn- render-drill-tree
-  [tree]
-  (let [report (:drill/check-report tree)
-        outcome (:check-report/outcome report)]
-    (dom/div {:className "drill-tree" :key (:drill/tree-id tree)}
-      (dom/div {:className "drill-head"}
-        (dom/strong {} (str (:drill/title tree)))
-        (dom/span {:className (str "status " (status-class outcome))}
-          (str (kw-str outcome) " · "
-               (:check-report/result-count report) " checks")))
-      (render-drill-node (:drill/root tree) 0))))
 
 (defn- scope-summary
   [scope]
@@ -315,49 +284,21 @@
                    "—")
          " · " (kw-str currency))))
 
-(defn- render-figure
-  [figure]
-  (let [refused? (= :refused (:figure/status figure))
-        status (:figure/status figure)
-        scope (:figure/scope figure)]
-    (dom/article {:className "figure"
-                  :data-status (kw-str status)
-                  :key (:figure/id figure)}
-      (dom/div {:className "figure-head"}
-        (dom/strong {} (str (:figure/label figure)))
-        (dom/span {:className (str "status " (if refused? "refused" "passed"))}
-          (kw-str status)))
-      (if refused?
-        (dom/div {:className "withheld"}
-          (dom/div {:className "withhold-label"} "Amount withheld")
-          (dom/div {:className "meta"} (:figure/message figure))
-          (dom/div {:className "meta"}
-            (str "Reason: " (kw-str (:figure/reason figure))
-                 " · entries: " (:figure/of figure)))
-          (dom/div {:className "chips"}
-            (mapv (fn [entry-id]
-                    (dom/span {:className "chip" :key entry-id}
-                      (str "missing: " entry-id)))
-                  (:figure/missing-entry-ids figure))))
-        (dom/div {}
-          (dom/div {:className "figure-value"}
-            (str (:figure/amount figure)))
-          (dom/div {:className "meta"}
-            (str (:figure/entries figure) " contributing entries · evidence version:"))
-          (dom/div {:className "chips"}
-            (mapv (fn [hash]
-                    (dom/span {:className "chip" :key hash}
-                      (short-hash hash)))
-                  (:figure/evidence-version figure)))))
-      (dom/div {:className "meta"}
-        (str (scope-summary scope) " · " (:figure/id figure))))))
+(defn- format-amount
+  [value]
+  (let [n (js/Number. (str value))]
+    (if (js/isNaN n)
+      (str value)
+      (.toLocaleString n "en-US"
+                       #js {:minimumFractionDigits 0
+                            :maximumFractionDigits 2}))))
 
-(defn- render-figures
-  [figures]
-  (if (seq figures)
-    (dom/div {:className "figure-grid"}
-      (mapv render-figure figures))
-    (dom/p {:className "muted"} "No reported figures.")))
+(defn- drill-leaves
+  [node]
+  (let [children (:drill/children node)]
+    (if (seq children)
+      (mapcat drill-leaves children)
+      [node])))
 
 (defn- render-proof-of-cash
   [poc]
@@ -389,7 +330,264 @@
             (chip "no adjustments")))))))
 
 ;; ---------------------------------------------------------------------------
-;; Databook / Dashboard / Root
+;; Statement review + evidence trail (Fact Contract figures only)
+;; ---------------------------------------------------------------------------
+
+(def ^:private guided-figures
+  ["demo-revenue-refused" "demo-cash-stated"])
+
+(defn- find-figure-context
+  [databook figure-id]
+  (let [figure (first (filter #(= figure-id (:figure/id %))
+                              (or (:databook/figures databook) [])))
+        tree (first (filter #(= figure-id (:drill/figure-id %))
+                            (or (:databook/drill-trees databook) [])))]
+    (when figure
+      {:figure figure :tree tree})))
+
+(defn- figure-period-label
+  [figure]
+  (let [scope (:figure/scope figure)]
+    (if (:scope/as-of scope)
+      (str "As of " (:scope/as-of scope))
+      (str (:scope/from scope) " → " (:scope/to scope)))))
+
+(defn- render-statement-table
+  [this kind title meta figures tree-by-figure selected-figure]
+  (let [grid-cols "minmax(190px, 1.8fr) minmax(168px, 1.2fr) 92px 112px"]
+    (dom/section {:className "statement" :key kind}
+      (dom/header {:className "statement-head"}
+        (dom/div {:className "statement-title-block"}
+          (dom/span {:className "statement-index"}
+            (if (= kind "pl") "01" "02"))
+          (dom/div {}
+            (dom/div {:className "statement-kicker"}
+              (if (= kind "pl") "P&L" "Balance sheet"))
+            (dom/h2 {} title)))
+        (dom/span {:className "statement-meta"} meta))
+      (dom/div {:className "statement-scroll"}
+        (dom/div {:className "statement-table" :role "table"
+                  :aria-label (str title " — synthetic fixture")}
+          (dom/div {:className "statement-row statement-head-row"
+                    :role "row"
+                    :style {:gridTemplateColumns grid-cols}}
+            (dom/span {:className "statement-row-label"
+                       :role "columnheader"} "Figure")
+            (dom/span {:className "statement-col-label left"
+                       :role "columnheader"}
+              (if (= kind "pl") "Period" "As of"))
+            (dom/span {:className "statement-col-label right"
+                       :role "columnheader"} "Status")
+            (dom/span {:className "statement-col-label right"
+                       :role "columnheader"} "Amount"))
+          (if (seq figures)
+            (mapv (fn [figure]
+                    (let [figure-id (:figure/id figure)
+                          selected? (= figure-id selected-figure)
+                          refused? (= :refused (:figure/status figure))]
+                      (dom/div {:className (str "statement-row"
+                                              (when selected? " selected-row"))
+                                :role "row"
+                                :key figure-id
+                                :style {:gridTemplateColumns grid-cols}}
+                        (dom/span {:className "statement-row-label"
+                                   :role "rowheader"}
+                          (str (:figure/label figure)))
+                        (dom/span {:className "statement-cell period"}
+                          (figure-period-label figure))
+                        (dom/span {:className "statement-cell status-cell"}
+                          (dom/span {:className (str "status "
+                                                     (if refused?
+                                                       "refused"
+                                                       "passed"))}
+                            (kw-str (:figure/status figure))))
+                        (dom/span {:className "statement-cell amount-cell"}
+                          (dom/button
+                           {:type "button"
+                            :className (str "statement-val"
+                                            (when refused? " refused")
+                                            (when selected? " selected"))
+                            :aria-pressed (str selected?)
+                            :onClick (fn [_]
+                                       (comp/transact!
+                                        this
+                                        [(set-selected-figure
+                                          {:figure-id figure-id})]))}
+                           (if refused?
+                             "withheld"
+                             (format-amount (:figure/amount figure)))))))
+                    )
+                  figures)
+            (dom/div {:className "statement-empty muted"}
+              "No statement figures in this fixture.")))))))
+
+(defn- render-evidence-trail
+  [databook selected-figure]
+  (if-let [{:keys [figure tree]} (find-figure-context databook selected-figure)]
+    (let [tree-root (:drill/root tree)
+          refused? (= :refused (:figure/status figure))
+          leaves (when tree-root (drill-leaves tree-root))]
+      (dom/aside {:className "trail" :aria-live "polite"}
+        (dom/div {:className "trail-top"}
+          (dom/div {:className "trail-kicker"} "Evidence trail")
+          (dom/span {:className (str "trail-stamp "
+                                     (if refused? "withheld" "stated"))}
+            (if refused? "Withheld" "Stated")))
+        (dom/div {:className "trail-title"}
+          (str (:figure/label figure)))
+        (dom/div {:className "trail-sub"}
+          (scope-summary (:figure/scope figure)))
+        (if refused?
+          (dom/div {:className "trail-withheld"}
+            (dom/div {:className "trail-withheld-label"} "Amount withheld")
+            (dom/p {:className "trail-message"} (:figure/message figure))
+            (dom/div {:className "trail-missing"}
+              (mapv (fn [entry-id]
+                      (dom/span {:className "missing-chip" :key entry-id}
+                        (str "missing · " entry-id)))
+                    (:figure/missing-entry-ids figure))))
+          (dom/div {:className "trail-version"}
+            (str (:figure/entries figure) " evidenced entries · "
+                 (count (:figure/evidence-version figure)) " evidence hash(es))")
+            (dom/div {:className "trail-hashes"}
+              (mapv (fn [hash]
+                      (dom/span {:className "trail-hash" :key hash}
+                        (short-hash hash)))
+                    (:figure/evidence-version figure)))))
+        (when (seq leaves)
+          (dom/div {:className "trail-entries"}
+            (mapv (fn [idx leaf]
+                    (let [ref (first (:drill/evidence-refs leaf))
+                          value (:drill/value leaf)]
+                      (dom/div {:className (str "trail-entry"
+                                                (when (nil? value) " missing"))
+                                :key (:drill/claim-id leaf)}
+                        (dom/span {:className "trail-entry-num"}
+                          (str (inc idx)))
+                        (dom/div {:className "trail-entry-main"}
+                          (dom/div {:className "trail-entry-label"}
+                            (str (:drill/label leaf)))
+                          (dom/div {:className "trail-entry-source"}
+                            (if ref
+                              (str (kw-str (:evidence/source-tier ref))
+                                   " · " (kw-str (:evidence/record-type ref))
+                                   ":" (:evidence/record-id ref))
+                              "no provenance")))
+                        (dom/span {:className (str "trail-entry-amount"
+                                                   (when (nil? value) " missing"))}
+                          (if (some? value)
+                            (format-amount value)
+                            "no evidence")))))
+                  (range)
+                  leaves)))
+        (dom/div {:className "trail-foot"}
+          (if refused?
+            (str "Missing provenance blocks the figure · " (:figure/id figure))
+            (str "Figure · " (:figure/id figure))))))
+    (dom/aside {:className "trail trail-empty"}
+      (dom/div {:className "trail-kicker"} "Evidence trail")
+      (dom/p {:className "muted"}
+        "Select a figure in P&L or Balance sheet to open its evidence trail."))))
+
+(defn- figures-for-statement
+  [databook statement]
+  (filter #(= statement (get-in % [:figure/scope :scope/statement]))
+          (or (:databook/figures databook) [])))
+
+(defn- statements-view
+  [this databook selected-figure]
+  (let [pl-figures (figures-for-statement databook :income-statement)
+        bs-figures (figures-for-statement databook :balance-sheet)]
+    (dom/div {:className "workspace-wrap"}
+      (dom/div {:className "guided-strip"}
+        (dom/div {:className "guided-text"}
+          (dom/strong {} "Guided review")
+          " moves between the two statement figures. Click either figure to take over.")
+        (dom/div {:className "guided-dots" :aria-hidden "true"}
+          (mapv (fn [figure-id]
+                  (dom/span {:className (str "guided-dot"
+                                            (when (= figure-id selected-figure)
+                                              " active"))
+                             :key figure-id}))
+                guided-figures)))
+      (dom/div {:className "workspace"}
+        (dom/div {:className "statements"}
+          (render-statement-table
+           this "pl" "Income statement"
+           "Period · USD · synthetic demo"
+           pl-figures {} selected-figure)
+          (render-statement-table
+           this "bs" "Balance sheet"
+           "As of · USD · synthetic demo"
+           bs-figures {} selected-figure))
+        (render-evidence-trail databook selected-figure)))))
+
+(defn- proof-of-cash-view
+  [databook]
+  (let [{:databook/keys [proof-of-cash claims reviews]} databook]
+    (dom/div {:className "tab-panel"}
+      (dom/section {}
+        (dom/h2 {} "Proof of cash "
+          (dom/span {:className "muted"}
+            "— book roll-forward, bank roll-forward, explicit bridge"))
+        (dom/p {:className "section-lead"}
+          "Two independent cash views must each close, then a named bridge must explain the difference. A failing bridge becomes a finding, never a hidden adjustment.")
+        (dom/div {:className "steps"}
+          (mapv (fn [[step title body]]
+                  (dom/div {:className "step" :key step}
+                    (dom/span {:className "step-num"} step)
+                    (dom/div {}
+                      (dom/strong {} title)
+                      (dom/p {} body))))
+                [["1" "Book roll-forward"
+                  "Opening + deposits − withdrawals = closing, each line backed by evidence."]
+                 ["2" "Bank roll-forward"
+                  "The same identity from the independent bank evidence."]
+                 ["3" "Bridge"
+                  "Book closing + named reconciling items = bank closing."]]))
+        (render-proof-of-cash (or proof-of-cash {})))
+      (dom/section {}
+        (dom/h2 {} "Supporting account claims")
+        (if (seq claims)
+          (dom/div {:className "two-col"} (mapv ui-claim claims))
+          (dom/p {:className "muted"} "No claims.")))
+      (dom/section {}
+        (dom/h2 {} "Claim reviews "
+          (dom/span {:className "muted"} "— current vs stale"))
+        (if (seq reviews)
+          (dom/div {:className "two-col"} (mapv ui-claim-review reviews))
+          (dom/p {:className "muted"} "No claim reviews."))))))
+
+(defn- findings-view
+  [databook]
+  (let [findings (:databook/findings databook)]
+    (dom/div {:className "tab-panel"}
+      (dom/section {}
+        (dom/h2 {} "Forensic findings "
+          (dom/span {:className "muted"}
+            "— candidates and questions, not fraud conclusions"))
+        (dom/p {:className "section-lead"}
+          "The system surfaces a suspicious pattern with an evidence path and a question for management. The advisor makes the judgment.")
+        (if (seq findings)
+          (mapv ui-finding findings)
+          (dom/p {:className "muted"} "No findings."))))))
+
+(defn- store-panel
+  [store-info store-history]
+  (dom/section {}
+    (dom/h2 {} "Evidence store "
+      (dom/span {:className "muted"}
+        "— store backend and persisted databook revisions"))
+    (dom/div {:className "drill-tree" :style {:padding ".9rem 1rem"}}
+      (dom/div {:className "trail-top"}
+        (dom/strong {} "Evidence store")
+        (dom/span {:className "status"}
+          (kw-str (or (:store/backend store-info) "unknown"))))
+      (ui-store-info store-info)
+      (ui-store-history store-history))))
+
+;; ---------------------------------------------------------------------------
+;; Databook / Dashboard / mutations / guided review / Root
 ;; ---------------------------------------------------------------------------
 
 (defsc Databook
@@ -411,57 +609,7 @@
                    :databook/claims []
                    :databook/reviews []
                    :databook/findings []}}
-  (let [{:databook/keys [title mode synthetic counts figures drill-trees
-                         findings claims reviews proof-of-cash]} props]
-    (dom/div {}
-      (dom/section {}
-        (dom/div {:className "cards"}
-          (mapv (fn [[label value]]
-                  (dom/div {:className "card" :key label}
-                    (dom/div {:className "label"} label)
-                    (dom/div {:className "value"} (kw-str value))))
-                [["Claims" (or (:claims counts) 0)]
-                 ["Figures" (or (:figures counts) 0)]
-                 ["Withheld" (or (:refused-figures counts) 0)]
-                 ["Drill trees" (count drill-trees)]
-                 ["Findings" (or (:findings counts) 0)]
-                 ["Claim reviews" (or (:reviews counts) 0)]
-                 ["Proof of cash"
-                  (kw-str (or (:proof-of-cash/outcome proof-of-cash) "—"))]])))
-      (dom/section {}
-        (dom/h2 {} "Reported figures "
-          (dom/span {:className "muted"}
-            "— stated only when every contributing entry has provenance"))
-        (render-figures figures))
-      (dom/section {}
-        (dom/h2 {}
-          "Drill-down "
-          (dom/span {:className "muted"}
-            "— reported figure → accounts → GL postings → evidence refs"))
-        (if (seq drill-trees)
-          (dom/div {} (mapv render-drill-tree drill-trees))
-          (dom/p {:className "muted"} "No drill trees.")))
-      (dom/section {}
-        (dom/h2 {} "Forensic findings "
-          (dom/span {:className "muted"}
-            "— finding candidate → question → advisor review"))
-        (if (seq findings)
-          (mapv ui-finding findings)
-          (dom/p {:className "muted"} "No findings.")))
-      (dom/section {}
-        (dom/h2 {} "Proof of cash")
-        (render-proof-of-cash (or proof-of-cash {})))
-      (dom/section {}
-        (dom/h2 {} "Claims")
-        (if (seq claims)
-          (dom/div {:className "two-col"} (mapv ui-claim claims))
-          (dom/p {:className "muted"} "No claims.")))
-      (dom/section {}
-        (dom/h2 {} "Claim reviews "
-          (dom/span {:className "muted"} "— current vs stale"))
-        (if (seq reviews)
-          (dom/div {:className "two-col"} (mapv ui-claim-review reviews))
-          (dom/p {:className "muted"} "No claim reviews."))))))
+  (dom/div {}))
 
 (def ui-databook (comp/factory Databook))
 
@@ -473,20 +621,7 @@
    :initial-state {:dashboard/databook {}
                    :dashboard/store-info {}
                    :dashboard/store-history {}}}
-  (let [{:dashboard/keys [databook store-info store-history]} props]
-    (dom/div {}
-      (ui-databook databook)
-      (dom/section {}
-        (dom/h2 {} "Evidence store "
-          (dom/span {:className "muted"}
-            "— store backend and persisted databook revisions"))
-        (dom/div {:className "drill-tree"}
-          (dom/div {:className "drill-head"}
-            (dom/strong {} "Evidence store")
-            (dom/span {:className "status"}
-              (kw-str (or (:store/backend store-info) "unknown"))))
-          (ui-store-info store-info)
-          (ui-store-history store-history))))))
+  (dom/div {}))
 
 (def ui-dashboard (comp/factory Dashboard))
 
@@ -525,6 +660,111 @@
                                     "Could not save review."))
                          (assoc-in [:finding/id finding-id :ui/saving?] false)))))))
 
+(defmutation set-active-tab
+  [params]
+  (action [{:keys [state]}]
+    (let [tab (or (:tab params) :statements)]
+      (when (exists? js/window)
+        (.replaceState js/history nil ""
+                       (case tab
+                         :proof-of-cash "#proof-of-cash"
+                         :findings "#findings"
+                         "#statements")))
+      (swap! state assoc :ui/active-tab tab))))
+
+(defmutation set-selected-figure
+  [params]
+  (action [{:keys [state]}]
+    (swap! state assoc :ui/selected-figure (:figure-id params))))
+
+;; Guided review: auto-advance through a few statement figures, pause on
+;; hover/focus, stop permanently on user interaction, disabled under reduced motion.
+(defonce ^:private guided-review
+  (atom {:timer nil :el nil :index 0 :stopped? false :listeners []}))
+
+(defn- clear-guided-timer!
+  []
+  (when-let [timer (:timer @guided-review)]
+    (js/clearTimeout timer))
+  (swap! guided-review assoc :timer nil))
+
+(defn- set-guided-attr!
+  [value]
+  (when-let [el (:el @guided-review)]
+    (.setAttribute el "data-tour" value)))
+
+(defn- start-guided-timer!
+  [root]
+  (clear-guided-timer!)
+  (swap! guided-review assoc :timer
+         (js/setTimeout
+          (fn []
+            (when-not (:stopped? @guided-review)
+              (let [next-idx (mod (inc (or (:index @guided-review) 0))
+                                  (count guided-figures))
+                    figure-id (nth guided-figures next-idx)]
+                (swap! guided-review assoc :index next-idx)
+                (comp/transact! root
+                                [(set-selected-figure
+                                  {:figure-id figure-id})])
+                (start-guided-timer! root))))
+          4800)))
+
+(defn- stop-guided-review!
+  []
+  (clear-guided-timer!)
+  (set-guided-attr! "off")
+  (swap! guided-review assoc :stopped? true))
+
+(defn- pause-guided-review!
+  []
+  (when-not (:stopped? @guided-review)
+    (clear-guided-timer!)
+    (set-guided-attr! "paused")))
+
+(defn- resume-guided-review!
+  [root]
+  (when-not (:stopped? @guided-review)
+    (set-guided-attr! "on")
+    (start-guided-timer! root)))
+
+(defn- attach-guided-review!
+  [root]
+  (when-not (:stopped? @guided-review)
+    (if-let [el (js/document.querySelector ".workspace-wrap")]
+      (do
+        (swap! guided-review assoc
+               :el el :index 0 :stopped? false)
+        (set-guided-attr! "on")
+        (let [pause (fn [_] (pause-guided-review!))
+              resume (fn [_] (resume-guided-review! root))
+              focusout (fn [_] (js/setTimeout #(resume-guided-review! root) 0))
+              stop (fn [_] (stop-guided-review!))]
+          (.addEventListener el "mouseenter" pause)
+          (.addEventListener el "mouseleave" resume)
+          (.addEventListener el "focusin" pause)
+          (.addEventListener el "focusout" focusout)
+          (.addEventListener el "click" stop)
+          (swap! guided-review assoc :listeners
+                 [[el "mouseenter" pause]
+                  [el "mouseleave" resume]
+                  [el "focusin" pause]
+                  [el "focusout" focusout]
+                  [el "click" stop]]))
+        (start-guided-timer! root))
+      (let [attempts (:attempts @guided-review)]
+        (when (< (or attempts 0) 80)
+          (swap! guided-review assoc :attempts (inc (or attempts 0)))
+          (js/setTimeout #(attach-guided-review! root) 100))))))
+
+(defn- stop-guided-cleanup!
+  []
+  (clear-guided-timer!)
+  (doseq [[el event handler] (:listeners @guided-review)]
+    (.removeEventListener el event handler))
+  (reset! guided-review
+          {:timer nil :el nil :index 0 :stopped? false :listeners [] :attempts 0}))
+
 (defn- header-badges
   [databook store-info]
   (let [mode (or (:databook/mode databook) "unknown")
@@ -532,42 +772,76 @@
         synthetic? (true? (:databook/synthetic databook))]
     (dom/div {:className "badges"}
       (dom/span {:className "badge"} (str (kw-str mode) " mode"))
-      (dom/span {:className "badge"} (if synthetic? "synthetic fixtures" "live"))
+      (dom/span {:className "badge"} (if synthetic? "synthetic fixture" "live"))
       (dom/span {:className "badge"} (str (kw-str backend) " store"))
       (dom/span {:className "badge"} "read-only"))))
 
+(defn- tab-button
+  [this active-tab tab label hint]
+  (dom/button {:type "button"
+               :role "tab"
+               :aria-selected (str (= active-tab tab))
+               :className (str "tab" (when (= active-tab tab) " active"))
+               :onClick (fn [_]
+                          (comp/transact! this [(set-active-tab {:tab tab})]))}
+    (dom/span {:className "tab-label"} label)
+    (dom/span {:className "tab-hint"} hint)))
+
 (defsc Root
   [this props]
-  {:query [:ui/error :ui/notice :ui/action-error
+  {:query [:ui/error :ui/notice :ui/action-error :ui/active-tab
+           :ui/selected-figure
            [:ui.fulcro.client.data-fetch.load-markers/by-id '_]
            {:dashboard (comp/get-query Dashboard)}]
    :initial-state {:ui/error nil
                    :ui/notice nil
                    :ui/action-error nil
-                   :dashboard {}}}
-  (let [{:ui/keys [error notice action-error]} props
+                   :ui/active-tab :statements
+                   :ui/selected-figure "demo-revenue-refused"
+                   :dashboard {}}
+   :componentDidMount
+   (fn [this]
+     (let [reduced? (and (exists? js/window)
+                         (.-matches (js/matchMedia
+                                     "(prefers-reduced-motion: reduce)")))]
+       (reset! guided-review
+               {:timer nil :el nil :index 0 :stopped? false
+                :listeners [] :attempts 0})
+       (when-not reduced?
+         (js/setTimeout
+          (fn []
+            (when-not (:stopped? @guided-review)
+              (attach-guided-review! this)))
+          900))))
+   :componentWillUnmount
+   (fn [_]
+     (stop-guided-cleanup!))}
+  (let [{:ui/keys [error notice action-error active-tab selected-figure]} props
         dashboard (:dashboard props)
-        markers (get props
-                     :ui.fulcro.client.data-fetch.load-markers/by-id)
         databook (:dashboard/databook dashboard)
         store-info (:dashboard/store-info dashboard)
-        title (or (:databook/title databook)
-                  "Fact Contract Fixture Data Book")
-        mode (or (:databook/mode databook) "unknown")
+        store-history (:dashboard/store-history dashboard)
+        active-tab (keyword (or active-tab :statements))
         loading? (and (not error)
                       (nil? (:databook/id databook)))]
     (dom/div {:className "app-shell"}
-      (dom/header {}
-        (dom/div {}
-          (dom/h1 {}
-            "Fact Contract "
-            (dom/span {:className "muted"}
-              "— Forensic Due Diligence Demo"))
-          (dom/div {:className "sub"}
-            "Claim-first evidence, accounting roll-forward, and forensic finding candidates for financial due diligence.")
-          (dom/div {:className "sub"}
-            (dom/span {:className "muted"} title)))
-        (header-badges databook store-info))
+      (dom/header {:className "masthead"}
+        (dom/div {:className "masthead-top"}
+          (dom/div {:className "wordmark"} "Fact Contract")
+          (dom/div {:className "masthead-note"} "Synthetic demo · read-only"))
+        (dom/div {:className "credo"}
+          (dom/p {:className "credo-line"}
+            "Suspicion surfaced — for DD advisors to judge.")
+          (dom/p {:className "credo-note"}
+            "Inference · evidence chain · judgment")))
+      (dom/nav {:className "tabs" :role "tablist"
+                :aria-label "Fact Contract views"}
+        (tab-button this active-tab :statements
+                    "Statement review" "P&L + Balance sheet → evidence")
+        (tab-button this active-tab :proof-of-cash
+                    "Proof of cash" "Book ↔ bank bridge")
+        (tab-button this active-tab :findings
+                    "Findings & reviews" "Signals and advisor judgment"))
       (dom/main {}
         (when notice
           (dom/p {:className "notice"} notice))
@@ -582,12 +856,19 @@
           (dom/p {:className "muted"} "Loading data book…")
 
           :else
-          (ui-dashboard dashboard)))
+          (case active-tab
+            :proof-of-cash
+            (proof-of-cash-view databook)
+
+            :findings
+            (dom/div {}
+              (findings-view databook)
+              (store-panel store-info store-history))
+
+            (statements-view this databook selected-figure))))
       (dom/footer {}
-        "Synthetic fixture data. "
-        (dom/a {:href "/"} "Open the classic fixture page")
-        " · Data: "
-        (dom/code {} (kw-str mode))
+        "Synthetic demo data. "
+        (dom/a {:href "/"} "Classic page")
         " · Store: "
         (dom/code {} (kw-str (or (:store/backend store-info) "unknown")))))))
 
