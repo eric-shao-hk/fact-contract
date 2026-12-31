@@ -15,18 +15,28 @@
    [com.fulcrologic.fulcro.react.version18 :refer [with-react18]]))
 
 
-(declare save-finding-review set-active-tab set-selected-figure Dashboard load-dashboard!)
+(declare save-finding-review set-active-tab sync-active-tab set-selected-figure Dashboard load-dashboard!)
+
+(defn- tab-from-hash
+  []
+  (case js/location.hash
+    "#proof-of-cash" :proof-of-cash
+    "#findings" :findings
+    :statements))
 
 (defonce app
   (-> (app/fulcro-app
        {:remotes {:remote (fhr/fulcro-http-remote {:url "/api/eql"})}
-:client-did-mount (fn [_]
+        :client-did-mount (fn [_]
                             (swap! (::app/state-atom app)
-                                   assoc :ui/active-tab
-                                   (case js/location.hash
-                                     "#proof-of-cash" :proof-of-cash
-                                     "#findings" :findings
-                                     :statements))
+                                   assoc :ui/active-tab (tab-from-hash))
+                            (when (exists? js/window)
+                              (.addEventListener
+                               js/window "hashchange"
+                               (fn [_]
+                                 (comp/transact!
+                                  app
+                                  [(sync-active-tab {:tab (tab-from-hash)})]))))
                             (load-dashboard!))
         :global-error-action
         (fn [{:keys [state result]}]
@@ -735,6 +745,11 @@
                          "#statements")))
       (swap! state assoc :ui/active-tab tab))))
 
+(defmutation sync-active-tab
+  [params]
+  (action [{:keys [state]}]
+    (swap! state assoc :ui/active-tab (or (:tab params) :statements))))
+
 (defmutation set-selected-figure
   [params]
   (action [{:keys [state]}]
@@ -891,7 +906,7 @@
       (dom/header {:className "masthead"}
         (dom/div {:className "masthead-top"}
           (dom/div {:className "wordmark"} "Fact Contract")
-          (dom/div {:className "masthead-note"} "Synthetic demo · read-only"))
+          (dom/div {:className "masthead-note"} "Modeled on QuickBooks & Plaid Sandbox APIs"))
         (dom/div {:className "credo"}
           (dom/p {:className "credo-line"}
             "Suspicion surfaced — for DD advisors to judge.")
