@@ -76,6 +76,11 @@ a first-class answer that says what is missing.
 The fixture demo is synthetic: it does not connect to QBO/Plaid, use
 credentials, or call the network.
 
+## Prerequisites
+
+- Java (JDK) and the Clojure CLI (`clojure`)
+- Node.js and npm (for the Fulcro UI build)
+
 ## Run tests
 
 ```bash
@@ -103,6 +108,16 @@ clojure -M:demo 8080 datomic      # optional durable Datomic Local store
 
 **Primary entry point: `http://localhost:8080/fulcro`** — the Fulcro UI over
 the Transit EQL graph remote. The classic page at `/` remains as a fallback.
+
+The primary Fulcro UI has three tabs:
+
+- **Statement review** — P&L and Balance sheet tables built from the fixture
+  figures. Select a figure to open its evidence trail, or see why a refused
+  figure withholds its amount and which entry is missing.
+- **Proof of cash** — book and bank roll-forwards, the explicit reconciling
+  bridge, supporting account claims, and claim reviews.
+- **Findings & reviews** — forensic finding candidates, the advisor review
+  workflow, and the evidence store history.
 
 The default demo is fixture-backed and uses an in-memory finding-review store,
 so a restart resets reviews. The optional `datomic` profile persists databook
