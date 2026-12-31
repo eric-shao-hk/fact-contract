@@ -5,17 +5,26 @@ for Clojure.
 
 ## The 90-second story
 
-Financial due diligence runs on reported figures, but most tools show a number
-and leave you to guess whether it is supported. Fact Contract treats every
-reported figure as a claim that must be composed from contributing entries.
-Each entry carries an evidence reference. If every contributing entry has
-provenance, the figure is **stated** with its exact sum and evidence version.
-If any entry lacks provenance, the figure is **refused**: no amount is shown,
-and the response names the missing entry ids. An empty contribution set is
-also refused, never reported as zero.
+Financial due diligence has two jobs: prove what a reported number is made of,
+and surface what looks suspicious for the deal team to investigate.
 
-That single rule is the difference between a dashboard and an evidence
-contract. The fixture demo shows both sides on one page:
+Fact Contract treats every reported figure as a claim that must be composed
+from contributing entries. Each entry carries an evidence reference. If every
+contributing entry has provenance, the figure is **stated** with its exact sum
+and evidence version. If any entry lacks provenance, the figure is **refused**:
+no amount is shown, and the response names the missing entry ids. An empty
+contribution set is also refused, never reported as zero.
+
+The same evidence graph powers the second job. Howard Schilit-inspired
+forensic patterns scan the source records for suspicious signals — period-end
+manual journals, post-period credit memos, uncollected invoices, and
+revenue/AR/cash divergence — and turn them into finding candidates with an
+evidence path and a question for management. The system surfaces suspicion;
+the DD advisor judges it.
+
+That combination — source-level drill-down plus evidence-backed suspicion —
+is the difference between a dashboard and an evidence contract. The fixture
+demo shows both sides on one page:
 
 - **Cash — stated**: 2,000.00 from 5 evidenced GL postings. Expand the
   drill-down to see the four-hop chain `reported figure → accounts → GL
@@ -29,6 +38,36 @@ contract. The fixture demo shows both sides on one page:
   candidates and questions for management, not automatic conclusions.
 - **Advisor reviews**: conclusions are bound to reviewed evidence hashes and
   turn stale when evidence changes.
+
+## Screenshots
+
+### Statement review — Revenue refused
+
+The P&L figure is withheld and names the missing entry; the evidence trail
+shows the three contributing invoices, including the one with no provenance.
+
+![Statement review showing Revenue withheld with its evidence trail](doc/screenshots/01-statement-review-revenue.png)
+
+### Statement review — Cash stated with Plaid bank side
+
+The balance sheet Cash figure expands to its GL postings, then to the external
+Plaid Checking and Savings balances and the book-to-bank bridge.
+
+![Statement review showing Cash with ledger entries and Plaid bank corroboration](doc/screenshots/02-statement-review-cash.png)
+
+### Proof of cash
+
+Book and bank roll-forwards, closing balances, the explicit outstanding-check
+bridge, and supporting claims/reviews.
+
+![Proof of cash view](doc/screenshots/03-proof-of-cash.png)
+
+### Findings & reviews
+
+Forensic finding candidates with management questions, advisor review
+workflow, and the evidence store.
+
+![Findings and reviews view](doc/screenshots/04-findings-reviews.png)
 
 ## Refusal-aware figure contract
 
