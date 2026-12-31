@@ -69,3 +69,26 @@
     (is (nil? (:drill/value (last invoice-children))))
     (is (empty? (:drill/evidence-refs (last invoice-children))))
     (is (seq (:drill/evidence-refs (first invoice-children))))))
+
+(deftest fixture-databook-includes-plaid-bank-corroboration-for-cash
+  (let [databook (fixture-databook/fixture-databook)
+        claims (:databook/claims databook)
+        poc (:databook/proof-of-cash databook)
+        bank-accounts (:proof-of-cash/bank-accounts poc)]
+    (is (= ["demo-qbo-checking-balance"
+            "demo-plaid-checking-balance"
+            "demo-plaid-savings-balance"]
+           (mapv :claim/id claims)))
+    (is (= 2000.00M (:proof-of-cash/book-closing poc)))
+    (is (= 2100.00M (:proof-of-cash/bank-closing poc)))
+    (is (= "passed" (name (:proof-of-cash/outcome poc))))
+    (is (= ["plaid-checking-1" "plaid-savings-1"]
+           (mapv :bank-account/id bank-accounts)))
+    (is (= [1300.00M 800.00M]
+           (mapv :bank-account/current bank-accounts)))
+    (is (every? #(= :bank (get-in % [:bank-account/evidence-ref
+                                     :evidence/source]))
+                bank-accounts))
+    (is (every? #(= :external (get-in % [:bank-account/evidence-ref
+                                         :evidence/source-tier]))
+                bank-accounts))))

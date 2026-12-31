@@ -37,7 +37,7 @@
                        :period-end "2026-11-30"
                        :captured-at "2026-12-30T00:00:00Z"})]
         (is (= :sandbox-live (:databook/mode databook)))
-        (is (= 4 (get-in databook [:databook/counts :claims])))
+        (is (= 5 (get-in databook [:databook/counts :claims])))
         (is (= 3 (get-in databook [:databook/counts :findings])))))))
 
 (deftest fetch-live-databook-requires-options

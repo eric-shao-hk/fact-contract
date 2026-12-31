@@ -15,7 +15,7 @@
           (is (= "Fact Contract Fixture Data Book" (:databook/title data)))
           (is (= "fixture" (name (:databook/mode data))))
           (is (true? (:databook/synthetic data)))
-          (is (= 2 (get-in data [:databook/counts :claims])))
+          (is (= 3 (get-in data [:databook/counts :claims])))
           (is (= 5 (get-in data [:databook/counts :findings])))
           (is (= 2 (get-in data [:databook/counts :reviews])))
           (is (= "current"

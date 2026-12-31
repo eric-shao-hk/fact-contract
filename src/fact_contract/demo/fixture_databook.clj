@@ -87,6 +87,20 @@
                                          :evidence/content-hash])
                            refs)}))
 
+(def ^:private plaid-claim-ids
+  {"plaid-checking-1" "demo-plaid-checking-balance"
+   "plaid-savings-1" "demo-plaid-savings-balance"})
+
+(defn- plaid-account-node
+  [snapshot row]
+  (plaid/account-balance-node
+   {:snapshot snapshot
+    :row row
+    :scope as-of-scope
+    :claim-id (get plaid-claim-ids (:account_id row)
+                   (str "demo-" (:account_id row) "-balance"))
+    :assertion :accuracy}))
+
 (defn- load-account-claims
   []
   (let [tb-snapshot (load-fixture "qbo-trial-balance.edn")
@@ -98,13 +112,31 @@
                         :scope as-of-scope
                         :claim-id "demo-qbo-checking-balance"})
         plaid-snapshot (load-fixture "plaid-accounts.edn")
-        account-row (first (get-in plaid-snapshot [:accounts :accounts]))
-        plaid-node (plaid/account-balance-node
-                    {:snapshot plaid-snapshot
-                     :row account-row
-                     :scope as-of-scope
-                     :claim-id "demo-plaid-checking-balance"})]
-    [checking-node plaid-node]))
+        plaid-nodes (mapv #(plaid-account-node plaid-snapshot %)
+                          (get-in plaid-snapshot [:accounts :accounts]))]
+    (vec (concat [checking-node] plaid-nodes))))
+
+(defn- demo-bank-accounts
+  []
+  (let [snapshot (load-fixture "plaid-accounts.edn")
+        rows (get-in snapshot [:accounts :accounts])]
+    (mapv (fn [row]
+            (let [node (plaid-account-node snapshot row)
+                  ref (first (get-in node
+                                     [:claim-node/basis :basis/evidence-refs]))]
+              {:bank-account/id (:account_id row)
+               :bank-account/name (:name row)
+               :bank-account/current (bigdec (get-in row [:balances :current]))
+               :bank-account/available (bigdec (get-in row [:balances :available]))
+               :bank-account/evidence-ref
+               (select-keys ref [:evidence/source
+                                 :evidence/source-tier
+                                 :evidence/record-type
+                                 :evidence/record-id
+                                 :evidence/captured-at
+                                 :evidence/content-hash
+                                 :evidence/locator])}))
+          rows)))
 
 (defn- load-findings
   []
@@ -218,20 +250,22 @@
 (defn- demo-proof-of-cash
   []
   (let [book {:opening (demo-cash-node "demo-book-opening" "Book opening cash"
-                                      1000.00M "book-opening" :ledger :internal)
+                                      1600.00M "book-opening" :ledger :internal)
               :deposits [(demo-cash-node "demo-book-deposit" "Book deposit"
-                                         300.00M "book-deposit" :ledger :internal)]
+                                         700.00M "book-deposit" :ledger :internal)]
               :withdrawals [(demo-cash-node "demo-book-withdrawal" "Book withdrawal"
-                                            100.00M "book-withdrawal" :ledger :internal)]
+                                            300.00M "book-withdrawal" :ledger :internal)]
               :closing (demo-cash-node "demo-book-closing" "Book closing cash"
-                                       1200.00M "book-closing" :ledger :internal)}
+                                       2000.00M "book-closing" :ledger :internal)}
         bank {:opening (demo-cash-node "demo-bank-opening" "Bank opening cash"
-                                      1000.00M "bank-opening" :bank :external)
+                                      1600.00M "bank-opening" :bank :external)
               :deposits [(demo-cash-node "demo-bank-deposit" "Bank deposit"
-                                         300.00M "bank-deposit" :bank :external)]
-              :withdrawals []
+                                         700.00M "bank-deposit" :bank :external)]
+              :withdrawals [(demo-cash-node "demo-bank-withdrawal"
+                                            "Bank withdrawal"
+                                            200.00M "bank-withdrawal" :bank :external)]
               :closing (demo-cash-node "demo-bank-closing" "Bank closing cash"
-                                       1300.00M "bank-closing" :bank :external)}
+                                       2100.00M "bank-closing" :bank :external)}
         reconciling-items [{:reconciling-item/type :outstanding-check
                             :reconciling-item/effect :add
                             :reconciling-item/claim
@@ -262,6 +296,13 @@
                                                                               :claim-node/claim
                                                                               :claim/value])})
                                      (:proof-of-cash/reconciling-items result))
+     :proof-of-cash/book-closing
+     (get-in result [:proof-of-cash/book :roll-forward/closing
+                     :claim-node/claim :claim/value])
+     :proof-of-cash/bank-closing
+     (get-in result [:proof-of-cash/bank :roll-forward/closing
+                     :claim-node/claim :claim/value])
+     :proof-of-cash/bank-accounts (demo-bank-accounts)
      :proof-of-cash/evidence-version (get-in result [:proof-of-cash/bridge-report
                                                      :check-report/evidence-version])}))
 

@@ -11,4 +11,13 @@
     :balances
     {:current 1300.00
      :available 1250.00
+     :iso_currency_code "USD"}}
+   {:account_id "plaid-savings-1"
+    :name "Plaid Savings"
+    :mask "1111"
+    :type "depository"
+    :subtype "savings"
+    :balances
+    {:current 800.00
+     :available 800.00
      :iso_currency_code "USD"}}]}}
