@@ -540,6 +540,19 @@
                 (evidenced-leaf-nodes (demo-cash-drill-node)))})]
     [refused-revenue stated-cash]))
 
+(defn- demo-cutoff-warnings
+  []
+  [{:cutoff-warning/id "cutoff-demo-revenue-invoice-1003"
+    :cutoff-warning/figure-id "demo-revenue-refused"
+    :cutoff-warning/entry-id "demo-invoice-1003"
+    :cutoff-warning/assertion :cut-off
+    :cutoff-warning/status :missing-support
+    :cutoff-warning/scope revenue-scope
+    :cutoff-warning/message
+    "INV-1003 has no delivery, acceptance, or service-completion evidence for the 2026-11-30 cut-off."
+    :cutoff-warning/question
+    "What evidence shows INV-1003 was earned before 2026-11-30?"}])
+
 (defn- demo-reviews
   [claims]
   (if-let [node (first (filter #(= "demo-qbo-checking-balance"
@@ -591,6 +604,7 @@
                        :refused-figures (count (filter figure/refused? figures))}
      :databook/claims (mapv claim-summary claims)
      :databook/figures figures
+     :databook/cutoff-warnings (demo-cutoff-warnings)
      :databook/drill-trees drill-trees
      :databook/findings findings
      :databook/reviews reviews

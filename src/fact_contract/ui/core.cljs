@@ -535,6 +535,26 @@
                        (format-amount (:proof-of-cash/bank-closing poc)))))
               (dom/div {:className "trail-bank-note"}
                 "Bank balances are external evidence, kept separate from ledger postings."))))
+        (when-let [warnings (seq (filter
+                                   #(= (:figure/id figure)
+                                       (:cutoff-warning/figure-id %))
+                                   (:databook/cutoff-warnings databook)))]
+          (dom/div {:className "trail-cutoff"}
+            (dom/div {:className "trail-cutoff-head"}
+              (dom/span {:className "trail-cutoff-kicker"}
+                "Cut-off warning")
+              (dom/span {:className "status unknown"} "missing support"))
+            (mapv (fn [warning]
+                    (dom/div {:className "trail-cutoff-body"
+                              :key (:cutoff-warning/id warning)}
+                      (dom/div {:className "trail-cutoff-entry"}
+                        (str "Entry · " (:cutoff-warning/entry-id warning)
+                             " · " (kw-str (:cutoff-warning/assertion warning))))
+                      (dom/div {:className "trail-cutoff-message"}
+                        (:cutoff-warning/message warning))
+                      (dom/div {:className "trail-cutoff-question"}
+                        (:cutoff-warning/question warning))))
+                  warnings)))
         (dom/div {:className "trail-foot"}
           (if refused?
             (str "Missing provenance blocks the figure · " (:figure/id figure))
@@ -666,7 +686,7 @@
 (defsc Databook
   [this props]
   {:query [:databook/id :databook/title :databook/mode :databook/synthetic
-           :databook/counts :databook/figures
+           :databook/counts :databook/figures :databook/cutoff-warnings
            :databook/proof-of-cash :databook/drill-trees
            {:databook/claims (comp/get-query Claim)}
            {:databook/reviews (comp/get-query ClaimReview)}
@@ -677,6 +697,7 @@
                    :databook/synthetic false
                    :databook/counts {}
                    :databook/figures []
+                   :databook/cutoff-warnings []
                    :databook/proof-of-cash {}
                    :databook/drill-trees []
                    :databook/claims []

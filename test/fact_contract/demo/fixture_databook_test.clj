@@ -92,3 +92,15 @@
     (is (every? #(= :external (get-in % [:bank-account/evidence-ref
                                          :evidence/source-tier]))
                 bank-accounts))))
+
+(deftest fixture-databook-includes-revenue-cutoff-warning
+  (let [databook (fixture-databook/fixture-databook)
+        warnings (:databook/cutoff-warnings databook)
+        warning (first warnings)]
+    (is (= 1 (count warnings)))
+    (is (= "demo-revenue-refused" (:cutoff-warning/figure-id warning)))
+    (is (= "demo-invoice-1003" (:cutoff-warning/entry-id warning)))
+    (is (= :cut-off (:cutoff-warning/assertion warning)))
+    (is (= :missing-support (:cutoff-warning/status warning)))
+    (is (re-find #"delivery|acceptance|service" (:cutoff-warning/message warning)))
+    (is (re-find #"earned before" (:cutoff-warning/question warning)))))
