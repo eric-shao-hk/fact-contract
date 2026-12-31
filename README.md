@@ -44,9 +44,10 @@ demo shows both sides on one page:
 ### Statement review — Revenue refused
 
 The P&L figure is withheld and names the missing entry; the evidence trail
-shows the three contributing invoices, including the one with no provenance.
+shows the three contributing invoices, the one with no provenance, and the
+cut-off support warning for INV-1003.
 
-![Statement review showing Revenue withheld with its evidence trail](doc/screenshots/01-statement-review-revenue.png)
+![Statement review showing Revenue withheld with its evidence trail and cut-off warning](doc/screenshots/01-statement-review-revenue.png)
 
 ### Statement review — Cash stated with Plaid bank side
 
